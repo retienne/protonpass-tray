@@ -256,6 +256,11 @@ just plasmoid-install    # then: right-click a panel -> Add Widgets
 start-up and a check must not reach a real Proton Pass session. It exercises the package, the
 imports and the full view; the compact icon is only instantiated by a real panel.
 
+## Security
+
+Please report a vulnerability privately, not in an issue: see
+[SECURITY.md](https://github.com/retienne/protonpass-tray/blob/main/SECURITY.md).
+
 ## Licence
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/retienne/protonpass-tray/blob/main/LICENSE).

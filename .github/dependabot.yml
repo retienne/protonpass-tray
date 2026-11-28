@@ -1,0 +1,11 @@
+# The workflows pin every action to a commit; this keeps those pins moving, one grouped
+# pull request a month, with the version kept in the trailing comment.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

@@ -16,8 +16,10 @@ jobs:
       matrix:
         python: ["3.10", "3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python }}
       # The suite needs nothing installed: stdlib unittest, and a stub pass-cli in tests/.
@@ -27,8 +29,10 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - run: pipx run ruff check .
@@ -37,8 +41,10 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - run: pipx run build
@@ -48,7 +54,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y appstream desktop-file-utils
       - run: appstreamcli validate --no-net data/*.metainfo.xml
       - run: desktop-file-validate data/*.desktop
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dist
           path: dist/
@@ -56,7 +62,9 @@ jobs:
   frontends:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       # The metadata of both front-ends is checked by the unittest suite (tests/
       # test_frontends.py). What it cannot check is whether the JavaScript parses, and a
       # syntax error there is a dead panel icon rather than a failed command.
@@ -70,7 +78,7 @@ jobs:
       # The QML has no equivalent: resolving the Plasma imports needs a Plasma install, so
       # the widget is checked by hand (just plasmoid-install) and by the metadata tests.
       - run: just plasmoid-zip gnome-zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: frontends
           path: dist/

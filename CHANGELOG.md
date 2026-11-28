@@ -135,6 +135,12 @@ All notable changes to this project are documented here. The format follows
   a face recover by itself rather than wait to be restarted.
 - `status --json` aside, the exit codes are the interface both desktop faces now read: 10, 11
   and 12 say what the state *is*, so neither of them reports one as a fault any more.
+- The release workflow pins every action to a commit, gives each job only the permissions it
+  uses (the build none that write), refuses a tag that disagrees with `pyproject.toml`, and
+  carries the PyPI upload as a trusted-publisher job switched on by the `PYPI_PUBLISH`
+  repository variable. CI pins its actions the same way; Dependabot moves the pins monthly.
+- `SECURITY.md` says how to report a vulnerability privately and what counts as one. The
+  README's links to it and to `LICENSE` are absolute, so they also work on PyPI.
 
 ### Fixed
 
