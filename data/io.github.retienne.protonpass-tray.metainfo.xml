@@ -41,6 +41,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.2" date="2026-11-29">
+      <description>
+        <p>The GNOME Shell extension passes the shexli analyzer that extensions.gnome.org
+          recommends, with no findings.</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-11-29">
       <description>
         <p>The GNOME Shell extension runs on GNOME 50, and shows "!" when no lock is set up
