@@ -102,6 +102,13 @@ class GnomeMetadata(unittest.TestCase):
         self.assertEqual(len(set(mine)), 4, icons)
         self.assertEqual(icons["no-session"], icons["unknown"], "as in the Qt and Plasma faces")
 
+    def test_signals_outside_its_own_children_go_through_connect_object(self):
+        # shexli (EGO-L-003) and the review guidelines want every signal let go in disable().
+        # The menu's goes through connectObject, which drops it when the indicator is destroyed.
+        source = (GNOME / "extension.js").read_text()
+        self.assertNotIn("this.menu.connect(", source)
+        self.assertIn("this.menu.connectObject(", source)
+
     def test_it_falls_back_to_the_runtime_dir_the_engine_uses(self):
         # cli.py and asking.py fall back to /run/user/<uid>; a user NAME there is another path.
         source = (GNOME / "extension.js").read_text()

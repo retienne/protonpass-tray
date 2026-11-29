@@ -138,7 +138,9 @@ class Indicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._checkItem = this._item('Check now', () => this._act(['status', '--refresh']));
 
-        this.menu.connect('open-state-changed', (menu, open) => {
+        // connectObject, not connect: the shell drops the handler when the indicator is
+        // destroyed in disable(), as the review guidelines ask for every signal.
+        this.menu.connectObject('open-state-changed', (menu, open) => {
             if (open) {
                 // Opening the menu re-checks. Not a poll: a deliberate act by someone looking
                 // at the indicator, who expects it to be current. Without it a lock created in
@@ -149,7 +151,7 @@ class Indicator extends PanelMenu.Button {
             } else {
                 this._entry.set_text('');
             }
-        });
+        }, this);
 
         this._readState();
         // The one call made without being asked: at start-up nothing is known.

@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The GNOME extension's menu signal is connected with `connectObject`, so the shell drops it
+  when the indicator is destroyed. It was destroyed with the indicator already, but the
+  `shexli` analyzer that extensions.gnome.org recommends flagged it (EGO-L-003), and so does
+  the review guideline; the extension now passes `shexli` with no findings.
+- CI runs `shexli` on the GNOME zip it builds and fails on any finding. `shexli` itself exits 0
+  with findings, so the verdict is read from its JSON.
+
 ## [0.2.1] - 2026-11-29
 
 ### Measured

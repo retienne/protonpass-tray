@@ -78,6 +78,17 @@ jobs:
       # The QML has no equivalent: resolving the Plasma imports needs a Plasma install, so
       # the widget is checked by hand (just plasmoid-install) and by the metadata tests.
       - run: just plasmoid-zip gnome-zip
+      # The analyzer extensions.gnome.org points uploaders to, on the zip that gets uploaded:
+      # what it flags is what a reviewer bounces, days later. Pinned, so a new rule is a
+      # deliberate bump. It exits 0 with findings, so the verdict is read from its JSON,
+      # and it is given an absolute path because 0.2.1 crashes on a relative one.
+      - name: shexli
+        run: |
+          zip="$PWD/dist/protonpass-tray@retienne.github.io.shell-extension.zip"
+          pipx run shexli==0.2.1 "$zip"
+          status=$(pipx run shexli==0.2.1 --format json "$zip" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["summary"]["status"])')
+          test "$status" = clean
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontends
