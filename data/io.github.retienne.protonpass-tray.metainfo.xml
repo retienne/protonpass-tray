@@ -41,6 +41,18 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-11-29">
+      <description>
+        <p>Keep unlocked: an unlocked session stays open until you lock it, your screen locks or
+          your login session ends. pass-cli's idle timer has no "never", so this checks the
+          session in the background, at most every five minutes, and every view shows it.</p>
+        <p>Sign in: with no Proton Pass session, every view offers to sign in through pass-cli's
+          browser sign-in; the password goes to Proton's own page only.</p>
+        <p>A session that Proton signed out no longer shows "Checking…" for good, and an answer
+          the program does not recognise is shown in pass-cli's own words. The Plasma popup is
+          sized to its content.</p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-11-29">
       <description>
         <p>The GNOME Shell extension passes the shexli analyzer that extensions.gnome.org

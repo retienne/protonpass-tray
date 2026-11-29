@@ -2,7 +2,7 @@
     "uuid": "protonpass-tray@retienne.github.io",
     "name": "Proton Pass session lock",
     "description": "Lock and unlock the Proton Pass CLI session with a code, from the panel. Unofficial; not affiliated with Proton AG. Needs the protonpass-tray command: pipx install protonpass-tray",
-    "version-name": "0.2.2",
+    "version-name": "0.3.0",
     "shell-version": [
         "45",
         "46",
