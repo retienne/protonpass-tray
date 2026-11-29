@@ -50,6 +50,10 @@ The code may be a four-digit PIN — the CLI enforces no minimum. Whether the AP
 wrong attempts is not documented anywhere, so treat a short PIN as protection against someone
 walking past your desk, not against someone scripting against your terminal.
 
+**The Plasma widget** is on the KDE Store as
+[Session lock for Proton Pass](https://store.kde.org/p/2383067/): in Plasma, **Add Widgets →
+Get New Widgets** and search for it.
+
 **Either desktop face needs the engine installed too**, because neither store can deliver a
 dependency: the widget and the extension each say so plainly rather than looking broken.
 
@@ -148,8 +152,8 @@ you upload exactly what the tag contains:
 just plasmoid-zip gnome-zip     # also produced by the release workflow
 ```
 
-**KDE.** Upload `dist/*.plasmoid` at [store.kde.org](https://store.kde.org/) (a KDE Identity
-account, category *Plasma 6 Add-Ons → Plasma Widgets*, with screenshots). It then appears in
+**KDE.** Upload `dist/*.plasmoid` at [store.kde.org](https://store.kde.org/) (category
+*Plasma 6 Extensions → Plasma 6 Applets*, with screenshots). It then appears in
 Plasma's **Add Widgets → Get New Widgets**, which is the KNewStuff client for that store, and
 in Discover.
 
