@@ -3,4 +3,4 @@
 Not affiliated with, endorsed by, or supported by Proton AG.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
