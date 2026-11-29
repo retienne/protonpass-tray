@@ -41,6 +41,30 @@ class State:
     idle_timeout: int = 0
     #: Free text for the tooltip - how we came to believe this.
     source: str = "never asked"
+    #: While `protonpass-tray hold` runs: until when the faces may say "kept open" rather than
+    #: count down. Pushed forward on every round of the hold, so it lapses by itself if the
+    #: hold dies - see hold.py. 0 when nothing holds the session.
+    held_until: float = 0.0
+    #: When a finished check could not tell the state: what pass-cli said instead, for a face
+    #: to show. Without it "unknown" looked like a check still running - "Checking..." - for
+    #: as long as the answer stayed unreadable, which on 2026-11-29 was a signed-out session.
+    reason: str = ""
+    #: While `protonpass-tray login` waits for the browser: the page to finish signing in on,
+    #: and when the wait gives up. A face shows "finish in your browser" and can open the page
+    #: again. The address is a one-time sign-in request, not a credential, and this file is
+    #: 0600 in a 0700 directory anyway. Like held_until, it lapses by itself.
+    sign_in_url: str = ""
+    sign_in_until: float = 0.0
+
+    def held(self, now: float | None = None) -> bool:
+        if self.status is not Lock.UNLOCKED:
+            return False
+        return self.held_until > (time.time() if now is None else now)
+
+    def signing_in(self, now: float | None = None) -> bool:
+        if self.status is not Lock.NO_SESSION or not self.sign_in_url:
+            return False
+        return self.sign_in_until > (time.time() if now is None else now)
 
     @property
     def status(self) -> Lock:
@@ -58,10 +82,16 @@ class State:
         """
         if self.status is not Lock.UNLOCKED or not self.idle_timeout or not self.since:
             return None
+        if self.held():
+            return None
         left = int(self.since + self.idle_timeout - time.time())
         return max(left, 0)
 
     def describe(self) -> str:
+        if self.signing_in():
+            return "Signing in - finish in your browser"
+        if self.held():
+            return "Unlocked - kept open until you lock it"
         left = self.expires_in()
         if self.status is Lock.UNLOCKED and left is not None:
             mins, secs = divmod(left, 60)
@@ -71,13 +101,19 @@ class State:
             Lock.LOCKED: "Locked - a code is needed",
             Lock.NO_LOCK: "No lock configured",
             Lock.NO_SESSION: "Not signed in to Proton Pass",
-            Lock.UNKNOWN: "State unknown",
+            Lock.UNKNOWN: f"Could not tell the state: {self.reason}"
+            if self.reason
+            else "State unknown",
         }[self.status]
 
 
-def _path() -> Path:
+def runtime_dir() -> Path:
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    return Path(runtime) / "protonpass-tray" / "state.json"
+    return Path(runtime) / "protonpass-tray"
+
+
+def _path() -> Path:
+    return runtime_dir() / "state.json"
 
 
 def load() -> State:
@@ -124,7 +160,7 @@ def unlocked_since(when: float) -> bool:
     return st.status is Lock.UNLOCKED and st.since > when
 
 
-def record(lock: Lock, *, source: str, idle_timeout: int | None = None) -> State:
+def record(lock: Lock, *, source: str, idle_timeout: int | None = None, reason: str = "") -> State:
     previous = load()
     return save(
         State(
@@ -132,5 +168,13 @@ def record(lock: Lock, *, source: str, idle_timeout: int | None = None) -> State
             since=time.time(),
             idle_timeout=previous.idle_timeout if idle_timeout is None else idle_timeout,
             source=source,
+            # A "Check now" from another face while a hold runs finds the session unlocked
+            # and must not make the faces forget the hold until its next round. Any other
+            # finding ends what there was to hold.
+            held_until=previous.held_until if lock is Lock.UNLOCKED else 0.0,
+            reason=reason if lock is Lock.UNKNOWN else "",
+            # A check while signing in still finds no session; anything else means it is over.
+            sign_in_url=previous.sign_in_url if lock is Lock.NO_SESSION else "",
+            sign_in_until=previous.sign_in_until if lock is Lock.NO_SESSION else 0.0,
         )
     )

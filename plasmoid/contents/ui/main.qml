@@ -53,9 +53,20 @@ PlasmoidItem {
     property string lockState: "unknown"
     property int idleTimeout: 0
     property double since: 0
+    // While `protonpass-tray hold` runs: until when the session may be shown as kept open.
+    // Pushed forward by every round of the hold, so it lapses on its own if the hold dies.
+    property double heldUntil: 0
     property string statePath: ""
     property bool engineMissing: false
     property bool busy: false
+    // What pass-cli said when a finished check could not tell the state. Empty otherwise.
+    property string reason: ""
+    // While `protonpass-tray login` waits for the browser. The sign-in itself happens on
+    // Proton's page: no password ever passes through this widget.
+    property string signInUrl: ""
+    property real signInUntil: 0
+    readonly property bool signingIn: lockState === "no-session" && signInUrl !== ""
+                                      && signInUntil > nowSeconds
     property string lastError: ""
 
     // Prompts waiting for the code somewhere, see (6). Each is {id, who, since, alive}.
@@ -77,8 +88,9 @@ PlasmoidItem {
     property double nowSeconds: Date.now() / 1000
 
     readonly property bool locked: lockState === "locked"
+    readonly property bool held: lockState === "unlocked" && heldUntil > nowSeconds
     readonly property int expiresIn: {
-        if (lockState !== "unlocked" || idleTimeout <= 0 || since <= 0)
+        if (lockState !== "unlocked" || idleTimeout <= 0 || since <= 0 || held)
             return -1;
         var left = Math.floor(since + idleTimeout - nowSeconds);
         return left > 0 ? left : 0;
@@ -92,8 +104,10 @@ PlasmoidItem {
         case "locked": return "Locked";
         case "unlocked": return "Unlocked";
         case "no-lock": return "No lock set up";
-        case "no-session": return "Not signed in to Proton Pass";
-        default: return "Checking…";
+        case "no-session": return signingIn ? "Signing in" : "Not signed in to Proton Pass";
+        // A finished check that could not read the answer is not one still running: it said
+        // "Checking…" for good on 2026-11-29, over a session pass-cli had signed out.
+        default: return reason !== "" && !busy ? "Couldn't tell the state" : "Checking…";
         }
     }
 
@@ -101,8 +115,14 @@ PlasmoidItem {
         switch (lockState) {
         case "locked": return "Enter your code to use Proton Pass again.";
         case "no-lock": return "Choose a code, and the session will lock itself when idle.";
-        case "no-session": return "Run pass-cli login in a terminal first.";
-        default: return "";
+        case "no-session":
+            return signingIn ? "Finish signing in in your browser."
+                             : "Sign in through your browser to use Proton Pass.";
+        case "unlocked":
+            if (held)
+                return "Kept open until you lock it or your screen locks";
+            return expiresIn >= 0 ? "Locks itself in " + spell(expiresIn) + " if unused" : "";
+        default: return reason !== "" && !busy ? "pass-cli said: " + reason : "";
         }
     }
 
@@ -225,6 +245,8 @@ PlasmoidItem {
     toolTipSubText: {
         if (lastError !== "")
             return lastError;
+        if (held)
+            return headline + " - kept open until you lock it";
         if (expiresIn > 0)
             return headline + " - locks itself in " + root.spell(expiresIn);
         return headline;
@@ -359,13 +381,20 @@ PlasmoidItem {
             root.lockState = parsed["lock"] || "unknown";
             root.idleTimeout = parsed["idle_timeout"] || 0;
             root.since = parsed["since"] || 0;
+            root.heldUntil = parsed["held_until"] || 0;
+            root.reason = parsed["reason"] || "";
+            root.signInUrl = parsed["sign_in_url"] || "";
+            root.signInUntil = parsed["sign_in_until"] || 0;
         } catch (e) {
             root.lockState = "unknown";
+            root.reason = "";
         }
     }
 
     onExpandedChanged: {
-        if (!expanded)
+        // root.expanded, not the bare name: Qt 6 reads that as the signal's injected
+        // parameter, deprecated, and says so in plasmashell's log on every start.
+        if (!root.expanded)
             return;
         if (notice.item !== null)
             notice.item.close();
@@ -420,23 +449,31 @@ PlasmoidItem {
     }
 
     fullRepresentation: PlasmaExtras.Representation {
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 17
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 13
+        id: popup
+        // Exactly as tall as what the state on show needs. A fixed minimum left the unlocked
+        // view - a bar, one setting and a button - floating in twice its own height. The page
+        // adds its header and padding to contentHeight itself, so implicitHeight is the fit.
+        contentHeight: body.implicitHeight + Kirigami.Units.largeSpacing * 2
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 16
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 18
+        Layout.minimumHeight: implicitHeight
+        Layout.preferredHeight: implicitHeight
+        Layout.maximumHeight: implicitHeight
 
         header: PlasmaExtras.PlasmoidHeading {
             RowLayout {
                 anchors.fill: parent
-                spacing: Kirigami.Units.smallSpacing
+                spacing: Kirigami.Units.largeSpacing
                 StateIcon {
                     opacity: root.bright ? 1.0 : 0.45
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                 }
                 ColumnLayout {
                     spacing: 0
                     Layout.fillWidth: true
                     PlasmaExtras.Heading {
-                        level: 4
+                        level: 3
                         text: root.headline
                         Layout.fillWidth: true
                         elide: Text.ElideRight
@@ -445,22 +482,33 @@ PlasmoidItem {
                         visible: text !== ""
                         text: root.detail
                         opacity: 0.7
-                        font: Kirigami.Theme.smallFont
                         wrapMode: Text.WordWrap
                         Layout.fillWidth: true
                     }
                 }
+                // Check now, where KDE's own popups keep their refresh: a corner, not a
+                // footer button competing with the one action that matters.
+                PlasmaComponents3.ToolButton {
+                    visible: !root.busy && !root.engineMissing
+                    icon.name: "view-refresh"
+                    display: PlasmaComponents3.AbstractButton.IconOnly
+                    text: "Check now"
+                    onClicked: root.run("status --refresh --json")
+                    PlasmaComponents3.ToolTip { text: "Check now" }
+                }
                 PlasmaComponents3.BusyIndicator {
                     visible: root.busy
                     running: root.busy
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                 }
             }
         }
 
         ColumnLayout {
+            id: body
             anchors.fill: parent
+            anchors.margins: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.largeSpacing
 
             // --- unlocked: how long is left, and a way to end it now --------------------
@@ -474,13 +522,6 @@ PlasmoidItem {
                     from: 0
                     to: Math.max(root.idleTimeout, 1)
                     value: Math.max(root.expiresIn, 0)
-                    Layout.fillWidth: true
-                }
-                PlasmaComponents3.Label {
-                    visible: root.expiresIn >= 0
-                    text: "Locks itself in " + root.spell(root.expiresIn) + " if unused"
-                    opacity: 0.7
-                    font: Kirigami.Theme.smallFont
                     Layout.fillWidth: true
                 }
             }
@@ -551,6 +592,32 @@ PlasmoidItem {
                         onClicked: go()
                     }
                 }
+
+                // A mode, so a switch: it shows whether the session is held, and turning it
+                // off is the same gesture as turning it on. Resets the idle timer on purpose
+                // until the session is locked or the screen locks - the one exception to
+                // rule (1), see hold.py.
+                PlasmaComponents3.Switch {
+                    id: keepSwitch
+                    text: "Keep unlocked until I lock it"
+                    checked: root.held
+                    enabled: !root.busy
+                    onToggled: {
+                        root.run(checked ? "hold --detach" : "hold --stop");
+                        checked = Qt.binding(function () { return root.held; });
+                    }
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                }
+            }
+
+            PlasmaComponents3.Button {
+                visible: root.lockState === "unlocked"
+                text: "Lock now"
+                icon.name: "object-locked"
+                enabled: !root.busy
+                onClicked: root.run("lock")
+                Layout.fillWidth: true
             }
 
             PlasmaComponents3.Label {
@@ -559,6 +626,36 @@ PlasmoidItem {
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
+            }
+
+            // --- not signed in: pass-cli's browser sign-in -----------------------------
+            PlasmaComponents3.Button {
+                visible: root.lockState === "no-session" && !root.signingIn
+                text: "Sign in…"
+                icon.name: "internet-web-browser"
+                enabled: !root.busy
+                onClicked: root.run("login --detach")
+                Layout.fillWidth: true
+            }
+
+            RowLayout {
+                visible: root.signingIn
+                spacing: Kirigami.Units.smallSpacing
+                Layout.fillWidth: true
+
+                PlasmaComponents3.Button {
+                    text: "Open the page again"
+                    icon.name: "internet-web-browser"
+                    enabled: !root.busy
+                    onClicked: root.run("login --detach")
+                    Layout.fillWidth: true
+                }
+                PlasmaComponents3.Button {
+                    text: "Cancel"
+                    icon.name: "dialog-cancel"
+                    enabled: !root.busy
+                    onClicked: root.run("login --stop")
+                }
             }
 
             // --- locked: the code, and nothing else ------------------------------------
@@ -645,9 +742,8 @@ PlasmoidItem {
                 Layout.fillWidth: true
             }
 
-            Item { Layout.fillHeight: true }
-
             RowLayout {
+                visible: root.lockState === "no-lock"
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
 
@@ -672,23 +768,6 @@ PlasmoidItem {
                     }
                     onClicked: go()
                     Layout.fillWidth: true
-                }
-
-                PlasmaComponents3.Button {
-                    visible: root.lockState === "unlocked"
-                    text: "Lock now"
-                    icon.name: "object-locked"
-                    enabled: !root.busy
-                    onClicked: root.run("lock")
-                    Layout.fillWidth: true
-                }
-
-                PlasmaComponents3.Button {
-                    visible: !root.engineMissing
-                    text: "Check"
-                    icon.name: "view-refresh"
-                    enabled: !root.busy
-                    onClicked: root.run("status --refresh --json")
                 }
             }
         }

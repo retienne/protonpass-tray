@@ -39,8 +39,11 @@ pipx install 'protonpass-tray[tray]'    # with the Qt tray icon
 ```
 
 You also need `pass-cli` itself, from
-[Proton's releases](https://github.com/ProtonPass/pass-cli/releases), and a session
-(`pass-cli login`). Then put the lock in place:
+[Proton's releases](https://github.com/ProtonPass/pass-cli/releases), and a session:
+**Sign in** in any face, or `protonpass-tray login`, which runs `pass-cli login` and opens
+the Proton page it prints in your browser. You sign in on that page - the password and the
+second factor never pass through this program - and the faces move on once it is done.
+Then put the lock in place:
 
 ```bash
 protonpass-tray setup --idle-timeout 600   # 10 minutes; 30-900 are pass-cli's own limits
@@ -94,6 +97,20 @@ With no terminal at all - a timer, an agent - `protonpass-tray unlock --wait 100
 notification and waits for you to unlock from the panel. It exits 10 at once if no panel widget
 is running to tell you, and after the time given otherwise.
 
+### Keeping it unlocked
+
+`pass-cli` has no "never" for the lock: the idle timeout is 30 to 900 seconds. **Keep unlocked**
+in every face, or `protonpass-tray hold --detach`, keeps an unlocked session open until you lock
+it, by checking it - the same two calls as "Check now" - at half the timeout, five minutes at
+most. It ends by itself when:
+
+- the session is locked, from any face or terminal, or `protonpass-tray hold --stop` is run;
+- your screen locks (logind's `LockedHint`, a local question), or the login session ends;
+- a check finds the session locked, signed out or without a lock.
+
+While it runs the faces say "kept open" instead of counting down. If the process dies, the
+faces go back to the countdown from its last check and the lock fires on time.
+
 `status` alone is free and silent — it reads a cache and asks nothing, so a hook may call it
 on every SSH connection. `--json` adds the idle countdown.
 
@@ -106,6 +123,10 @@ every face reads the same cache in `$XDG_RUNTIME_DIR`, runs the countdown locall
 the lock when the countdown reaches zero. Only `--refresh`, or an action you took, costs a
 call. The countdown is a floor rather than a promise: any `pass-cli` command in any terminal
 resets the server's timer without telling us, so an inferred lock says so.
+
+The one exception is **Keep unlocked**, which resets the timer on purpose: you turn it on, every
+face shows it, and it stops as soon as the session is locked or your screen locks (see
+[Keeping it unlocked](#keeping-it-unlocked)).
 
 **The code never touches `argv` or the environment.** It goes to `pass-cli` down a pipe, or
 down a pty with echo off for a release that insists on a terminal — both paths are implemented

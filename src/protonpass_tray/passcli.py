@@ -52,6 +52,16 @@ _NO_LOCK = "session has no lock"
 _NOT_LOCKED = "session is not locked"
 _ALREADY_HAS_LOCK = "session already has a lock"
 _NO_SESSION = "no active session"
+# The same thing in the words other commands use, read off `strings` on 2.7.1 on 2026-11-29,
+# after a session the server ended answered `vault list` with the first of them. Matched as
+# "unknown", it left every face on "Checking..." and had `unlock` call a good code wrong.
+_SIGNED_OUT = (
+    _NO_SESSION,
+    "there is no session",  # "Command is not logout there is no session"
+    "this operation requires an authenticated client",
+    "you have been logged out automatically",  # "Your session has been invalidated and ..."
+    "session is some but is not logged in",
+)
 _OK_LOCKED = "session locked successfully"
 _OK_UNLOCKED = "session unlocked successfully"
 _OK_REMOVED = "session lock removed successfully"
@@ -137,7 +147,7 @@ def _classify(rc: int, output: str, args: Sequence[str] = ()) -> Verdict:
         return Verdict.NO_LOCK
     if _ALREADY_HAS_LOCK in low:
         return Verdict.HAS_LOCK
-    if _NO_SESSION in low:
+    if any(words in low for words in _SIGNED_OUT):
         return Verdict.NO_SESSION
     if _PAT_SESSION in low or _AGENT_SESSION in low:
         return Verdict.UNSUPPORTED
@@ -169,7 +179,8 @@ def _first_line(output: str) -> str:
     a red "Enter lock code:" for a session that had no lock to unlock.
     """
     for line in output.splitlines():
-        text = _PROMPT_PREFIX_RE.sub("", line).strip()
+        text = _LOG_PREFIX_RE.sub("", _COLOUR_RE.sub("", line))
+        text = _PROMPT_PREFIX_RE.sub("", text).strip()
         if text:
             return text
     return ""
@@ -402,6 +413,15 @@ _PROMPT_RE = re.compile(r"[^\n]*code[^\n]*:[ \t]*$", re.I)
 #: "Invalid lock code: too short" intact. Repeated, because create-lock asks twice.
 _PROMPT_PREFIX_RE = re.compile(
     r"^(?:\s*(?:re-?)?(?:enter|confirm|repeat)[^\n:]*\bcode\b[^\n:]*:[ \t]*)+", re.I
+)
+
+
+#: Terminal colours, which pass-cli writes even into a pipe.
+_COLOUR_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+#: Its log lines' prefix - "2026-11-29T17:19:25.338319Z ERROR pass-cli/src/main.rs:360: " -
+#: which is in front of the sentence a face shows when nothing here recognised it.
+_LOG_PREFIX_RE = re.compile(
+    r"^\s*\d{4}-\d\d-\d\dT[\d:.]+Z\s+(?:ERROR|WARN|INFO|DEBUG|TRACE)\s+\S+?:(?:\d+:)?\s*"
 )
 
 

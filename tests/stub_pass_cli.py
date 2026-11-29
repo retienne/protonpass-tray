@@ -7,7 +7,8 @@ test can assert that something made no call at all.
 
   STUB_REQUIRE_TTY=1   refuse a code that arrives on a pipe, the way a CLI reading /dev/tty
                        would. This is what exercises the pty fallback in feed_code.
-  STUB_NO_SESSION=1    behave like a logged-out install.
+  STUB_NO_SESSION=1    behave like a logged-out install; any other value is printed as the
+                       message, for pass-cli's other ways of saying so.
   STUB_UNREADABLE=1    for a `session` subcommand, print the prompt and then fail saying
                        nothing either side recognises. Scoped to `session` because that is
                        the real case: reading the session state went on working throughout,
@@ -33,6 +34,11 @@ test can assert that something made no call at all.
                        timeout. Read off the 2.7.1 source, not a binary.
   STUB_CHECK_FAILS=1   with STUB_ASKS_SERVER: the server check itself fails, before any code
                        is read, the way anyhow prints it from main.
+
+  "signed_out": true in the state file is a session the server ended: every command says
+  "No active session", except `login`, which prints its sign-in address the way 2.7.1 does
+  and waits for the file <state>.browser - the browser step. "fail" in it fails the sign-in;
+  anything else signs in, with no lock.
 """
 
 import json
@@ -128,6 +134,32 @@ if os.environ.get("STUB_HANG") == "1":
 
     time.sleep(120)
 
+if args[:1] == ["login"]:
+    import time
+
+    # pass-cli 2.7.1's own lines, as `pass-cli login` printed them on 2026-11-29.
+    print("\nPlease open the following URL in your browser to complete authentication:\n")
+    print("https://account.proton.me/desktop/login?app=pass#payload=stub\n")
+    print("Waiting for authentication to complete...", flush=True)
+    browser = STATE + ".browser"
+    deadline = time.monotonic() + 30
+    while not os.path.exists(browser) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    if not os.path.exists(browser):
+        print("Error in web login flow: timed out", file=sys.stderr)
+        raise SystemExit(1)
+    with open(browser) as fh:
+        if fh.read().strip() == "fail":
+            print("Error in web login flow", file=sys.stderr)
+            raise SystemExit(1)
+    save({**load(), "signed_out": False, "has_lock": False, "locked": False})
+    print("Successfully logged in")
+    raise SystemExit(0)
+
+if load().get("signed_out"):
+    print("No active session", file=sys.stderr)
+    raise SystemExit(1)
+
 if os.environ.get("STUB_UNREADABLE") == "1" and args[:1] == ["session"]:
     # The shape pass-cli 2.5.1 produced on 2026-11-11: the prompt, and then a failure whose
     # wording is in neither the binary's strings nor this stub's. Everything a caller can see
@@ -146,8 +178,10 @@ if os.environ.get("STUB_FAIL") and args[:1] == ["session"]:
     print(os.environ["STUB_FAIL"], file=sys.stderr)
     raise SystemExit(1)
 
-if os.environ.get("STUB_NO_SESSION") == "1":
-    print("No active session", file=sys.stderr)
+if os.environ.get("STUB_NO_SESSION", "0") != "0":
+    # "1" is the classic wording; anything else is printed as it is, for the other wordings.
+    words = os.environ["STUB_NO_SESSION"]
+    print("No active session" if words == "1" else words, file=sys.stderr)
     raise SystemExit(1)
 
 state = load()

@@ -29,6 +29,35 @@ class Classification(Harness):
         with unittest.mock.patch.dict("os.environ", {"STUB_NO_SESSION": "1"}):
             self.assertIs(self.passcli.run(["info"]).verdict, Verdict.NO_SESSION)
 
+    def test_every_way_pass_cli_says_signed_out(self):
+        # The first is what a session the server ended answered on 2026-11-29, colour codes
+        # and all. Read as "unknown", it left the faces on "Checking..." for good.
+        self.set_stub()
+        for words in (
+            "\x1b[2m2026-11-29T17:19:25Z\x1b[0m \x1b[31mERROR\x1b[0m main.rs:360: "
+            "Command is not logout there is no session",
+            "This operation requires an authenticated client",
+            "Your session has been invalidated and you have been logged out automatically.",
+            "Session is some but is not logged in",
+        ):
+            with unittest.mock.patch.dict("os.environ", {"STUB_NO_SESSION": words}):
+                self.assertIs(
+                    self.passcli.run(["vault", "list"]).verdict, Verdict.NO_SESSION, words
+                )
+                result = self.passcli.feed_code(["session", "unlock"], "1234")
+                self.assertIs(result.verdict, Verdict.NO_SESSION, words)
+
+    def test_a_message_loses_its_colours_and_log_prefix(self):
+        # What a face shows when nothing here recognised the sentence: the sentence alone.
+        line = (
+            "\x1b[2m2026-11-29T17:19:25.338319Z\x1b[0m \x1b[31mERROR\x1b[0m "
+            "\x1b[2mpass-cli/src/main.rs\x1b[0m\x1b[2m:\x1b[0m\x1b[2m360:\x1b[0m Something new"
+        )
+        self.assertEqual(self.passcli._first_line(line), "Something new")
+        self.assertEqual(
+            self.passcli._first_line("Invalid lock code: too short"), "Invalid lock code: too short"
+        )
+
     def test_info_reports_the_lock_and_its_timeout(self):
         self.set_stub(has_lock=True, idle_timeout=600)
         details = self.passcli.info()

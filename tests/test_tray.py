@@ -114,19 +114,45 @@ class TrayLogic(Harness):
         before = len(self.stub_calls())
         widget.icon = tray.QSystemTrayIcon()
         widget.header = tray.QAction("")
+        self._bare_actions(widget)
+        widget.tick()
+        self.assertIs(widget.state.status, self.state.Lock.LOCKED)
+        self.assertIn("inferred", widget.state.source)
+        self.assertEqual(len(self.stub_calls()), before, "tick() must make no API call")
+
+    def _bare_actions(self, widget):
         for name in (
             "act_unlock",
             "act_lock",
+            "act_keep",
             "act_check",
             "act_setup",
             "act_timeout",
             "act_remove",
         ):
             setattr(widget, name, tray.QAction(""))
+
+    def test_a_held_session_does_not_count_down_to_a_lock(self):
+        # The countdown is past zero, but a hold is running: inferring "locked" here would
+        # contradict the one process that keeps the session open on purpose.
+        self.set_stub(has_lock=True, locked=False, idle_timeout=60)
+        self.state.save(
+            self.state.State(
+                lock="unlocked",
+                since=time.time() - 120,
+                idle_timeout=60,
+                source="a test",
+                held_until=time.time() + 30,
+            )
+        )
+        widget = self.make()
+        widget.icon = tray.QSystemTrayIcon()
+        widget.header = tray.QAction("")
+        self._bare_actions(widget)
         widget.tick()
-        self.assertIs(widget.state.status, self.state.Lock.LOCKED)
-        self.assertIn("inferred", widget.state.source)
-        self.assertEqual(len(self.stub_calls()), before, "tick() must make no API call")
+        self.assertIs(widget.state.status, self.state.Lock.UNLOCKED)
+        self.assertEqual(widget.act_keep.text(), "Stop keeping unlocked")
+        self.assertIn("kept open", widget.header.text())
 
     def test_a_dialog_closes_when_the_session_is_unlocked_elsewhere(self):
         self.state.record(self.state.Lock.LOCKED, source="a test", idle_timeout=600)

@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Keep unlocked**, in the Qt tray, the Plasma widget and the GNOME extension, and
+  `protonpass-tray hold [--detach | --stop]` on the command line. `pass-cli`'s lock has no
+  "never" (30 to 900 seconds), so a background process checks the session at half the idle
+  timeout, at most every five minutes, which resets the server's timer. It ends when the
+  session is locked from anywhere, when the screen locks or the login session ends (logind,
+  asked locally), when a check finds the session no longer unlocked, or on `--stop`. The faces
+  show "kept open" from `held_until` in the cache, which every round pushes forward, so a hold
+  that dies lapses on its own and the ordinary countdown takes over. The one exception to
+  "nothing polls the API", and documented as such.
+- **Sign in** when there is no Proton Pass session, in every face, and
+  `protonpass-tray login [--detach | --stop]`. It runs `pass-cli login`, which asks nothing on
+  the terminal, and opens the account.proton.me page it prints in the browser (pass-cli 2.7.1
+  prints it without opening it); the password and second factor go to that page only. The
+  wait runs as its own systemd user unit, like the hold, so a panel restart does not abandon
+  it; the faces show "finish in your browser" from the cache, can open the page again or give
+  up, and once pass-cli exits the session is checked once.
+
+### Fixed
+
+- A session the server signed out read as "unknown", so the faces said "Checking…" for good
+  and an unlock called a good code wrong: pass-cli 2.7.1 says it in words other than "No
+  active session" ("Command is not logout there is no session", "…logged out automatically",
+  and two more), all now read as not signed in.
+- An answer in words the engine does not know is no longer shown as a check in progress: the
+  faces say "Couldn't tell the state" with pass-cli's own sentence, cleaned of its colour
+  codes and log prefix, and an unlock no longer guesses "wrong code" when nothing can tell.
+
 ## [0.2.2] - 2026-11-29
 
 ### Fixed

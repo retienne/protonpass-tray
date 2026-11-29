@@ -123,11 +123,23 @@ class WhatItSays(Harness):
         self.run_cli("status", "--refresh")
         self.assertIn("code", self.out.lower())
 
+    def test_an_unlock_after_being_signed_out_does_not_blame_the_code(self):
+        self.set_stub(has_lock=True, locked=True, idle_timeout=900)
+        ended = "Command is not logout there is no session"
+        with (
+            unittest.mock.patch.dict("os.environ", {"STUB_NO_SESSION": ended}),
+            unittest.mock.patch.object(self.prompt, "ask", return_value="1234"),
+        ):
+            self.assertEqual(self.run_cli("unlock"), cli.EXIT_NO_SESSION)
+        self.assertIn("protonpass-tray login", self.err)
+        self.assertNotIn("not accepted", self.err)
+        self.assertEqual(self.state.load().status, self.state.Lock.NO_SESSION)
+
     def test_no_session_names_the_fix(self):
         self.set_stub(has_lock=False)
         with unittest.mock.patch.dict("os.environ", {"STUB_NO_SESSION": "1"}):
             self.run_cli("lock")
-        self.assertIn("pass-cli login", self.err)
+        self.assertIn("protonpass-tray login", self.err)
 
     def test_no_lock_names_setup(self):
         self.set_stub(has_lock=False)
@@ -297,6 +309,41 @@ class WhatAFailedSetupSays(Harness):
         with unittest.mock.patch.dict("os.environ", {"STUB_NO_SESSION": "1"}):
             code = self.run_cli("setup", "--idle-timeout", "300")
         self.assertEqual(code, cli.EXIT_NO_SESSION)
+
+
+class AnUnreadableAnswer(Harness):
+    """pass-cli said something this does not recognise. Say so, in its words, and guess
+    nothing - neither a check still running nor a wrong code."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_stub(has_lock=True, locked=True, idle_timeout=900)
+        new_words = self.passcli.Result(self.passcli.Verdict.UNKNOWN, 1, "Something new")
+        patcher = unittest.mock.patch.object(self.passcli, "run", return_value=new_words)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_check_keeps_what_pass_cli_said_for_the_faces(self):
+        self.assertEqual(self.run_cli("status", "--refresh"), cli.EXIT_UNRECOGNISED)
+        st = self.state.load()
+        self.assertEqual(st.status, self.state.Lock.UNKNOWN)
+        self.assertEqual(st.reason, "Something new")
+        self.assertIn("Could not tell the state: Something new", self.out + self.err)
+
+    def test_a_good_code_is_not_called_wrong_when_nothing_can_tell(self):
+        failed = self.passcli.Result(self.passcli.Verdict.WRONG_CODE, 1, "")
+        with (
+            unittest.mock.patch.object(self.passcli, "feed_code", return_value=failed),
+            unittest.mock.patch.object(self.prompt, "ask", return_value="1234"),
+        ):
+            self.assertEqual(self.run_cli("unlock"), cli.EXIT_UNRECOGNISED)
+        self.assertNotIn("not accepted", self.err)
+        self.assertIn("Something new", self.err)
+
+    def test_any_other_finding_clears_the_reason(self):
+        self.run_cli("status", "--refresh")
+        self.state.record(self.state.Lock.LOCKED, source="test")
+        self.assertEqual(self.state.load().reason, "")
 
 
 class InfoCanContradictTheSession(Harness):

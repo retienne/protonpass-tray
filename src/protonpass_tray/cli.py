@@ -5,7 +5,7 @@ The exit codes are the interface; they are what lets a hook decide without parsi
     0   unlocked, or the command did what was asked
     10  locked - a code is needed
     11  no lock is configured on this session (run `setup`)
-    12  no Proton Pass session at all (run `pass-cli login`)
+    12  no Proton Pass session at all (run `protonpass-tray login`)
     13  pass-cli and the server disagree about the lock; only a fresh session clears it
     3   pass-cli said something this version does not recognise
     4   pass-cli is not installed
@@ -13,7 +13,8 @@ The exit codes are the interface; they are what lets a hook decide without parsi
 
 `status` is free and silent: it reads the cache and asks nothing, so a hook may call it on
 every ssh connection. `status --refresh` costs two API calls AND resets the server's idle
-timer - see state.py. Nothing else here is implicit.
+timer - see state.py. Nothing else here is implicit, except `hold`, which resets that timer on
+purpose until the session is locked - see hold.py.
 
 The decisions themselves are in actions.py, which the tray calls too.
 """
@@ -28,7 +29,7 @@ import sys
 import time
 import traceback
 
-from . import __version__, actions, asking, passcli, prompt, state
+from . import __version__, actions, asking, hold, login, passcli, prompt, state
 from .actions import (
     EXIT_LOCKED,
     EXIT_NO_LOCK,
@@ -103,6 +104,9 @@ def _report(st: state.State, as_json: bool) -> None:
                     "idle_timeout": st.idle_timeout,
                     "source": st.source,
                     "expires_in": st.expires_in(),
+                    "held": st.held(),
+                    "held_until": st.held_until,
+                    "signing_in": st.signing_in(),
                     "description": st.describe(),
                 }
             )
@@ -227,6 +231,52 @@ def cmd_remove_lock(args: argparse.Namespace) -> int:
     return _say(actions.remove_lock(code), args.json)
 
 
+def cmd_hold(args: argparse.Namespace) -> int:
+    if args.stop:
+        stopped = hold.stop()
+        if not args.json:
+            print("No longer kept unlocked" if stopped else "Nothing was keeping it unlocked")
+        else:
+            _report(actions.status(), True)
+        return EXIT_OK
+    if args.detach:
+        code = hold.detach()
+        st = actions.status()
+        if code is None:
+            _report(st, args.json)
+            return EXIT_OK
+        if not args.json:
+            print(st.describe(), file=sys.stderr)
+        else:
+            _report(st, True)
+        _log(f"hold refused: exit={code}")
+        return code
+    return _say(hold.run(log=_log), args.json)
+
+
+def cmd_login(args: argparse.Namespace) -> int:
+    if args.stop:
+        stopped = login.stop()
+        if not args.json:
+            print("Sign-in given up" if stopped else "No sign-in was waiting")
+        else:
+            _report(actions.status(), True)
+        return EXIT_OK
+    if args.detach:
+        return _say(login.detach(), args.json)
+    if args.in_background:
+        # Inside the unit detach() started: it has just checked, and the face opens nothing -
+        # the browser is opened by detach(), in the caller's graphical session.
+        return _say(login.run(on_url=lambda url: None, check=False, log=_log), args.json)
+
+    def _show(url: str) -> None:
+        # In a terminal the address is worth printing: the browser may be on another screen.
+        print(f"Sign in on this page; it is opening in your browser:\n{url}", flush=True)
+        login.open_page(url)
+
+    return _say(login.run(on_url=_show, log=_log), args.json)
+
+
 def cmd_tray(args: argparse.Namespace) -> int:
     try:
         from .tray import run_tray
@@ -297,6 +347,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     set_timeout.add_argument("seconds", type=int, metavar="SECONDS", help="30-900")
     add_with_code("remove-lock", cmd_remove_lock, "remove the lock entirely")
+    keep = add(
+        "hold",
+        cmd_hold,
+        "keep an unlocked session unlocked until it is locked, the screen locks or you stop it "
+        "(this resets the server's idle timer on purpose)",
+    )
+    how = keep.add_mutually_exclusive_group()
+    how.add_argument("--detach", action="store_true", help="run in the background and return")
+    how.add_argument("--stop", action="store_true", help="stop keeping it unlocked")
+    sign_in = add(
+        "login",
+        cmd_login,
+        "sign in to Proton Pass through pass-cli's browser sign-in, then check the session",
+    )
+    how = sign_in.add_mutually_exclusive_group()
+    how.add_argument("--detach", action="store_true", help="wait in the background and return")
+    how.add_argument("--stop", action="store_true", help="give up a sign-in that is waiting")
+    how.add_argument("--in-background", action="store_true", help=argparse.SUPPRESS)
     add("tray", cmd_tray, "run the tray icon")
     return parser
 

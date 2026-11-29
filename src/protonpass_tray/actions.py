@@ -93,7 +93,11 @@ def refresh() -> Outcome:
     elif probe.returncode == 0:
         st = state.record(Lock.UNLOCKED, source="pass-cli vault list", idle_timeout=timeout)
     else:
-        st = state.record(Lock.UNKNOWN, source=f"pass-cli vault list: {probe.message}")
+        st = state.record(
+            Lock.UNKNOWN,
+            source=f"pass-cli vault list: {probe.message}",
+            reason=probe.message or f"pass-cli exited {probe.returncode} and said nothing",
+        )
     return Outcome(exit_code_for(st.status), st.describe(), state=st)
 
 
@@ -203,6 +207,11 @@ def _wedged() -> Outcome | None:
 
 
 def lock() -> Outcome:
+    # A hold would only find the session locked at its next round; ending it first means no
+    # face says "kept open" for a session that was just locked in front of it.
+    from . import hold
+
+    hold.stop()
     result = passcli.run(["session", "lock"])
     if result.verdict in (Verdict.OK, Verdict.LOCKED):
         st = state.record(Lock.LOCKED, source="protonpass-tray lock")
@@ -219,7 +228,9 @@ def lock() -> Outcome:
         )
     if result.verdict is Verdict.NO_SESSION:
         return Outcome(
-            EXIT_NO_SESSION, "No Proton Pass session. Run: pass-cli login", is_error=True
+            EXIT_NO_SESSION,
+            "No Proton Pass session. Sign in from the panel, or run: protonpass-tray login",
+            is_error=True,
         )
     return _unreadable(
         result.message, "pass-cli could not lock the session", unchanged=(Lock.UNLOCKED,)
@@ -261,6 +272,15 @@ def unlock(code: str) -> Outcome:
             return wedged
         st = state.record(Lock.NO_LOCK, source="protonpass-tray unlock", idle_timeout=0)
         return Outcome(EXIT_NO_LOCK, "This session has no lock.", is_error=True, state=st)
+    if result.verdict is Verdict.NO_SESSION:
+        # Signed out: no code can help, and the field must not stay on offer as if one could.
+        st = state.record(Lock.NO_SESSION, source="protonpass-tray unlock", idle_timeout=0)
+        return Outcome(
+            EXIT_NO_SESSION,
+            "No Proton Pass session. Sign in from the panel, or run: protonpass-tray login",
+            is_error=True,
+            state=st,
+        )
     if result.verdict is Verdict.WRONG_CODE:
         # "Wrong code" is a guess, and the one other thing it looks like matters: an unlock
         # with NO LOCK left to unlock also fails in wording this cannot read. Telling a face
@@ -273,6 +293,15 @@ def unlock(code: str) -> Outcome:
                 st.describe(),
                 is_error=st.status is not Lock.UNLOCKED,
                 state=st,
+            )
+        if st is None and (now := state.load()).status is Lock.UNKNOWN and now.reason:
+            # The check after it could not tell either - so nothing says the code was wrong,
+            # and saying so had a good code typed twice into a signed-out session.
+            return Outcome(
+                EXIT_UNRECOGNISED,
+                f"Could not tell whether that worked: {now.reason}",
+                is_error=True,
+                state=now,
             )
         return Outcome(EXIT_LOCKED, "That code was not accepted.", is_error=True, state=st)
     return _unreadable(

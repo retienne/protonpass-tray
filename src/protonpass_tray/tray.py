@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
     QSystemTrayIcon,
 )
 
-from . import actions, prompt, state
+from . import actions, hold, login, prompt, state
 from .state import Lock
 
 if TYPE_CHECKING:
@@ -186,6 +186,24 @@ class _Job(QRunnable):
         self.signals.done.emit(result)
 
 
+def _start_hold() -> actions.Outcome:
+    code = hold.detach()
+    st = state.load()
+    return actions.Outcome(actions.EXIT_OK if code is None else code, st.describe(), state=st)
+
+
+def _stop_hold() -> actions.Outcome:
+    hold.stop()
+    st = state.load()
+    return actions.Outcome(actions.EXIT_OK, st.describe(), state=st)
+
+
+def _stop_login() -> actions.Outcome:
+    login.stop()
+    st = state.load()
+    return actions.Outcome(actions.EXIT_OK, st.describe(), state=st)
+
+
 class Tray:
     def __init__(self, app: QApplication) -> None:
         self.app = app
@@ -206,7 +224,10 @@ class Tray:
         self.header.setEnabled(False)
         self.act_unlock = QAction("Unlock…", self.menu)
         self.act_lock = QAction("Lock now", self.menu)
+        self.act_keep = QAction("Keep unlocked", self.menu)
         self.act_check = QAction("Check now", self.menu)
+        self.act_sign_in = QAction("Sign in to Proton Pass…", self.menu)
+        self.act_sign_in_stop = QAction("Give up signing in", self.menu)
         self.act_setup = QAction("Create a lock…", self.menu)
         self.act_timeout = QAction("Change the lock time…", self.menu)
         self.act_remove = QAction("Remove the lock…", self.menu)
@@ -214,7 +235,11 @@ class Tray:
 
         self.act_unlock.triggered.connect(self.unlock)
         self.act_lock.triggered.connect(self.lock)
+        self.act_keep.triggered.connect(self.keep)
         self.act_check.triggered.connect(self.refresh)
+        # The browser does the signing in; the password never comes near this process.
+        self.act_sign_in.triggered.connect(lambda: self._run(login.detach))
+        self.act_sign_in_stop.triggered.connect(lambda: self._run(_stop_login))
         self.act_setup.triggered.connect(self.setup)
         self.act_timeout.triggered.connect(self.change_timeout)
         self.act_remove.triggered.connect(self.remove)
@@ -225,6 +250,9 @@ class Tray:
             None,
             self.act_unlock,
             self.act_lock,
+            self.act_keep,
+            self.act_sign_in,
+            self.act_sign_in_stop,
             self.act_check,
             None,
             self.act_setup,
@@ -267,12 +295,25 @@ class Tray:
         self.header.setText(self.state.describe())
         self.act_unlock.setVisible(status in (Lock.LOCKED, Lock.UNKNOWN))
         self.act_lock.setVisible(status is Lock.UNLOCKED)
+        self.act_keep.setVisible(status is Lock.UNLOCKED)
+        self.act_keep.setText(
+            "Stop keeping unlocked" if self.state.held() else "Keep unlocked until I lock it"
+        )
         self.act_setup.setVisible(status in (Lock.NO_LOCK, Lock.UNKNOWN))
+        signing_in = self.state.signing_in()
+        self.act_sign_in.setVisible(status is Lock.NO_SESSION)
+        self.act_sign_in.setText(
+            "Open the sign-in page again" if signing_in else "Sign in to Proton Pass…"
+        )
+        self.act_sign_in_stop.setVisible(signing_in)
         self.act_timeout.setVisible(status is Lock.UNLOCKED)
         self.act_remove.setVisible(status in (Lock.UNLOCKED, Lock.LOCKED))
         for action in (
             self.act_unlock,
             self.act_lock,
+            self.act_keep,
+            self.act_sign_in,
+            self.act_sign_in_stop,
             self.act_check,
             self.act_setup,
             self.act_timeout,
@@ -283,7 +324,9 @@ class Tray:
     def tick(self) -> None:
         """Local only: pick up what the CLI may have written, and age the countdown."""
         fresh = state.load()
-        if (fresh.lock, fresh.since) != (self.state.lock, self.state.since):
+        seen = (fresh.lock, fresh.since, fresh.held_until, fresh.sign_in_url)
+        mine = (self.state.lock, self.state.since, self.state.held_until, self.state.sign_in_url)
+        if seen != mine:
             self.state = fresh
         elif self.state.status is Lock.UNLOCKED and self.state.expires_in() == 0:
             self.state = state.record(
@@ -324,6 +367,10 @@ class Tray:
 
     def lock(self) -> None:
         self._run(actions.lock)
+
+    def keep(self) -> None:
+        """Start or end a hold - the one thing that resets the idle timer on purpose."""
+        self._run(_stop_hold if self.state.held() else _start_hold)
 
     def unlock(self) -> None:
         code = self._ask("Proton Pass is locked. Enter your lock code:", until_unlocked=True)

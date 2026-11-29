@@ -257,3 +257,66 @@ class SharedIcons(unittest.TestCase):
                 self.assertNotIn(
                     path.suffix, (".png", ".svg", ".ico", ".jpg"), f"{path} looks vendored"
                 )
+
+
+class AnUnreadableAnswerIsNotACheckInProgress(unittest.TestCase):
+    """On 2026-11-29 a signed-out session read as "unknown", and both shell faces said
+    "Checking..." over it for good. A finished check that could not tell says so, with
+    pass-cli's own sentence; "Checking..." is for a check that is still running."""
+
+    def test_both_shell_faces_read_the_reason_and_say_they_could_not_tell(self):
+        for path in (PLASMOID / "contents" / "ui" / "main.qml", GNOME / "extension.js"):
+            source = path.read_text()
+            self.assertIn("reason", source, path.name)
+            self.assertIn("Couldn't tell the state", source, path.name)
+            self.assertIn("pass-cli said: ", source, path.name)
+
+
+class EveryFaceSignsInThroughTheBrowser(unittest.TestCase):
+    """Not signed in, a face offers pass-cli's browser sign-in - and never a password field."""
+
+    def test_the_shell_faces_start_and_give_it_up_through_the_engine(self):
+        qml = (PLASMOID / "contents" / "ui" / "main.qml").read_text()
+        self.assertIn('"login --detach"', qml)
+        self.assertIn('"login --stop"', qml)
+        self.assertIn("sign_in_url", qml)
+        js = (GNOME / "extension.js").read_text()
+        self.assertIn("['login', '--detach']", js)
+        self.assertIn("['login', '--stop']", js)
+        self.assertIn("sign_in_url", js)
+
+    def test_the_qt_tray_does_too(self):
+        tray = (ROOT / "src" / "protonpass_tray" / "tray.py").read_text()
+        self.assertIn("login.detach", tray)
+        self.assertIn("login.stop", tray)
+
+
+class EveryFaceOffersTheHold(unittest.TestCase):
+    """`hold` is the one exception to "nothing polls", so it must be visible where it runs."""
+
+    SOURCES = {
+        "plasmoid": PLASMOID / "contents" / "ui" / "main.qml",
+        "gnome": GNOME / "extension.js",
+        "qt": ROOT / "src" / "protonpass_tray" / "tray.py",
+    }
+
+    def test_each_face_reads_held_until_from_the_cache(self):
+        for face in ("plasmoid", "gnome"):
+            self.assertIn("held_until", self.SOURCES[face].read_text(), face)
+        self.assertIn("held()", self.SOURCES["qt"].read_text())
+
+    def test_the_two_shell_faces_start_and_stop_it_through_the_engine(self):
+        qml = self.SOURCES["plasmoid"].read_text()
+        self.assertIn('"hold --detach"', qml)
+        self.assertIn('"hold --stop"', qml)
+        js = self.SOURCES["gnome"].read_text()
+        self.assertIn("['hold', '--detach']", js)
+        self.assertIn("['hold', '--stop']", js)
+
+    def test_a_held_session_shows_no_countdown(self):
+        # Each face computes its own countdown; each must stand it down while held, or it
+        # would infer a lock the hold is there to prevent.
+        self.assertRegex(self.SOURCES["plasmoid"].read_text(), r"since <= 0 \|\| held\)")
+        self.assertIn(
+            "if (this._held())\n            return -1;", self.SOURCES["gnome"].read_text()
+        )

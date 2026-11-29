@@ -107,6 +107,14 @@ class Indicator extends PanelMenu.Button {
         this._lock = 'unknown';
         this._idleTimeout = 0;
         this._since = 0;
+        // While `protonpass-tray hold` runs: until when the session may be shown as kept
+        // open. Every round of the hold pushes it forward, so it lapses if the hold dies.
+        this._heldUntil = 0;
+        // What pass-cli said when a finished check could not tell the state; '' otherwise.
+        this._reason = '';
+        // While `protonpass-tray login` waits for the browser: see login.py in the engine.
+        this._signInUrl = '';
+        this._signInUntil = 0;
         this._missing = false;
         this._busy = false;
 
@@ -118,6 +126,8 @@ class Indicator extends PanelMenu.Button {
 
         this._status = new PopupMenu.PopupMenuItem('', {reactive: false});
         this.menu.addMenuItem(this._status);
+        this._reasonItem = new PopupMenu.PopupMenuItem('', {reactive: false});
+        this.menu.addMenuItem(this._reasonItem);
 
         // The code is typed here and piped to the engine; see (2) in the file header.
         this._entryItem = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
@@ -133,6 +143,15 @@ class Indicator extends PanelMenu.Button {
 
         this._unlockItem = this._item('Unlock', () => this._unlock());
         this._lockItem = this._item('Lock now', () => this._act(['lock']));
+        // The one thing that resets the idle timer on purpose, until the session is locked,
+        // the screen locks or this is chosen again. See hold.py in the engine.
+        this._keepItem = this._item('Keep unlocked until I lock it', () =>
+            this._act(this._held() ? ['hold', '--stop'] : ['hold', '--detach']));
+        // The browser does the signing in; no password ever passes through the shell.
+        this._signInItem = this._item('Sign in to Proton Pass…', () =>
+            this._act(['login', '--detach']));
+        this._signInStopItem = this._item('Give up signing in', () =>
+            this._act(['login', '--stop']));
         this._setupItem = this._item('Create a lock (10 minutes)', () =>
             this._act(['setup', '--idle-timeout', '600']));
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
@@ -208,15 +227,31 @@ class Indicator extends PanelMenu.Button {
                 this._lock = parsed['lock'] ?? 'unknown';
                 this._idleTimeout = parsed['idle_timeout'] ?? 0;
                 this._since = parsed['since'] ?? 0;
+                this._heldUntil = parsed['held_until'] ?? 0;
+                this._reason = parsed['reason'] ?? '';
+                this._signInUrl = parsed['sign_in_url'] ?? '';
+                this._signInUntil = parsed['sign_in_until'] ?? 0;
             } catch {
                 this._lock = 'unknown';
+                this._reason = '';
             }
             this._draw();
         });
     }
 
+    _signingIn() {
+        return this._lock === 'no-session' && this._signInUrl !== '' &&
+            this._signInUntil > Date.now() / 1000;
+    }
+
+    _held() {
+        return this._lock === 'unlocked' && this._heldUntil > Date.now() / 1000;
+    }
+
     _expiresIn() {
         if (this._lock !== 'unlocked' || this._idleTimeout <= 0 || this._since <= 0)
+            return -1;
+        if (this._held())
             return -1;
         const left = Math.floor(this._since + this._idleTimeout - Date.now() / 1000);
         return left > 0 ? left : 0;
@@ -239,15 +274,35 @@ class Indicator extends PanelMenu.Button {
         let text = WORDS[this._lock] ?? WORDS['unknown'];
         if (this._missing)
             text = 'protonpass-tray is not installed';
+        else if (this._held())
+            text = 'Unlocked - kept open until you lock it';
+        else if (this._signingIn())
+            text = 'Signing in - finish in your browser';
         else if (left > 0)
             text = `Unlocked - locks itself in ${Math.floor(left / 60)}m ${left % 60}s`;
+        // A finished check that could not read the answer is not one still running: it said
+        // "Checking…" for good on 2026-11-29, over a session pass-cli had signed out.
+        const unreadable = !this._missing && !this._busy && this._lock === 'unknown' &&
+            this._reason !== '';
+        if (unreadable)
+            text = "Couldn't tell the state";
         this._status.label.text = text;
+        this._reasonItem.visible = unreadable;
+        const said = this._reason.length > 80 ? `${this._reason.slice(0, 79)}…` : this._reason;
+        this._reasonItem.label.text = `pass-cli said: ${said}`;
 
         const known = !this._missing;
         this._entryItem.visible = known && (this._lock === 'locked' || this._lock === 'unknown');
         this._unlockItem.visible = this._entryItem.visible;
         this._lockItem.visible = known && this._lock === 'unlocked';
+        this._keepItem.visible = known && this._lock === 'unlocked';
+        this._keepItem.label.text = this._held()
+            ? 'Stop keeping unlocked' : 'Keep unlocked until I lock it';
         this._setupItem.visible = known && this._lock === 'no-lock';
+        this._signInItem.visible = known && this._lock === 'no-session';
+        this._signInItem.label.text = this._signingIn()
+            ? 'Open the sign-in page again' : 'Sign in to Proton Pass…';
+        this._signInStopItem.visible = known && this._signingIn();
         this._checkItem.visible = known;
     }
 });
