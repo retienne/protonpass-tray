@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Measured
+
+- The GNOME extension, run headless in containers against a stub engine on each release it
+  declares - 45 (Fedora 39), 46 (Ubuntu 24.04), 47 (Fedora 41), 48 (Debian 13), 49
+  (Fedora 43) - and on 50 (Fedora 44): it loads with no error, every state draws its menu, and
+  disabling it leaves no indicator behind. 0.2.0 is refused on GNOME 50 as out of date.
+
+### Fixed
+
+- The GNOME extension declares GNOME 50.
+- Its "no lock" icon was the open padlock of "unlocked"; it is now the "!" the other faces
+  show, and "no session" reads as unknown, as it does in the Qt and Plasma faces.
+- Without `$XDG_RUNTIME_DIR` it looked for the cache under `/run/user/<user name>`, while the
+  engine writes it under `/run/user/<uid>`.
+
 ## [0.2.0] - 2026-11-29
 
 ### Measured

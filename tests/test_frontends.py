@@ -93,6 +93,21 @@ class GnomeMetadata(unittest.TestCase):
         self.assertIn("export default class", source)
         self.assertNotIn("imports.ui", source, "the pre-45 import system was removed")
 
+    def test_the_states_that_differ_look_different(self):
+        # GNOME 49 showed "no lock" with the open padlock of "unlocked": a session nothing
+        # guards drawn the same as one that will lock itself.
+        source = (GNOME / "extension.js").read_text()
+        icons = dict(re.findall(r"'([a-z-]+)': '([a-z-]+-symbolic)'", source))
+        mine = [icons[state] for state in ("locked", "unlocked", "no-lock", "unknown")]
+        self.assertEqual(len(set(mine)), 4, icons)
+        self.assertEqual(icons["no-session"], icons["unknown"], "as in the Qt and Plasma faces")
+
+    def test_it_falls_back_to_the_runtime_dir_the_engine_uses(self):
+        # cli.py and asking.py fall back to /run/user/<uid>; a user NAME there is another path.
+        source = (GNOME / "extension.js").read_text()
+        self.assertNotIn("get_user_name", source)
+        self.assertIn("get_unix_user()", source)
+
 
 class HowEachFaceHandsOverTheCode(unittest.TestCase):
     """Each face does it the only safe way its toolkit allows, and the difference between them

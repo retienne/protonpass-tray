@@ -51,13 +51,18 @@ const WORDS = {
 const ICONS = {
     'locked': 'changes-prevent-symbolic',
     'unlocked': 'changes-allow-symbolic',
-    'no-lock': 'changes-allow-symbolic',
-    'no-session': 'dialog-warning-symbolic',
+    // No lock is an open session with nothing guarding it: the "!" the other faces show,
+    // not the open padlock of a session that will lock itself. No session is not a warning
+    // about the lock at all, so it reads as unknown, as it does in the Qt and Plasma faces.
+    'no-lock': 'dialog-warning-symbolic',
+    'no-session': 'dialog-question-symbolic',
     'unknown': 'dialog-question-symbolic',
 };
 
 function statePath() {
-    const runtime = GLib.getenv('XDG_RUNTIME_DIR') || `/run/user/${GLib.get_user_name()}`;
+    // The engine's own fallback, /run/user/<uid>: a name there would read a different file.
+    const runtime = GLib.getenv('XDG_RUNTIME_DIR') ||
+        `/run/user/${new Gio.Credentials().get_unix_user()}`;
     return GLib.build_filenamev([runtime, 'protonpass-tray', 'state.json']);
 }
 
