@@ -66,6 +66,23 @@ function statePath() {
     return GLib.build_filenamev([runtime, 'protonpass-tray', 'state.json']);
 }
 
+const REINSTALL_HINT = 'Reinstalling it usually fixes this: pipx reinstall protonpass-tray';
+
+/**
+ * The line of the engine's stderr worth showing. Its own failures are one sentence, but a
+ * Python crash starts "Traceback (most recent call last):" and names the problem on its LAST
+ * line - after a move to a new system, "No module named 'protonpass_tray'" from a pipx
+ * environment built for the old Python, which the first line said nothing about.
+ */
+function engineSaid(stderr) {
+    const lines = stderr.trim().split('\n').filter(line => line.trim() !== '');
+    if (lines.length === 0)
+        return '';
+    if (lines[0].startsWith('Traceback (most recent call last)'))
+        return `protonpass-tray crashed: ${lines[lines.length - 1].trim()}. ${REINSTALL_HINT}`;
+    return lines[0];
+}
+
 /** Run the engine, optionally writing a code to its stdin. Never blocks the shell. */
 function runEngine(args, code = null) {
     return new Promise((resolve) => {
@@ -198,7 +215,7 @@ class Indicator extends PanelMenu.Button {
         // alert - and the state is what this extension's own menu already shows.
         const stateCode = [0, 10, 11, 12].includes(result.status);
         if (!result.ok && !result.missing && !stateCode && result.stderr)
-            Main.notify('Proton Pass', result.stderr.trim().split('\n')[0]);
+            Main.notify('Proton Pass', engineSaid(result.stderr));
     }
 
     _unlock() {

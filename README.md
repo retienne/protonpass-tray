@@ -38,6 +38,10 @@ pipx install protonpass-tray            # the command, no Qt needed
 pipx install 'protonpass-tray[tray]'    # with the Qt tray icon
 ```
 
+After a move to a new system or a new Python, a pipx environment can still point at the old
+Python and crash with `No module named 'protonpass_tray'`; the widget and the extension say so.
+`pipx reinstall protonpass-tray` (or `pipx reinstall-all`) rebuilds it.
+
 You also need `pass-cli` itself, from
 [Proton's releases](https://github.com/ProtonPass/pass-cli/releases), and a session:
 **Sign in** in any face, or `protonpass-tray login`, which runs `pass-cli login` and opens

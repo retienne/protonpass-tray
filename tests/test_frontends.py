@@ -272,6 +272,20 @@ class AnUnreadableAnswerIsNotACheckInProgress(unittest.TestCase):
             self.assertIn("pass-cli said: ", source, path.name)
 
 
+class ACrashedEngineSaysWhatBrokeIt(unittest.TestCase):
+    """After a move to a new system the engine's pipx environment pointed at a Python that no
+    longer had its packages, and the widget showed "Traceback (most recent call last):" -
+    the first line of the crash, which names nothing. Both shell faces show the last line,
+    where Python names the problem, and how to fix it."""
+
+    def test_both_shell_faces_read_a_traceback_from_its_end(self):
+        for path in (PLASMOID / "contents" / "ui" / "main.qml", GNOME / "extension.js"):
+            source = path.read_text()
+            self.assertIn("Traceback (most recent call last)", source, path.name)
+            self.assertIn("lines[lines.length - 1]", source, path.name)
+            self.assertIn("pipx reinstall protonpass-tray", source, path.name)
+
+
 class EveryFaceSignsInThroughTheBrowser(unittest.TestCase):
     """Not signed in, a face offers pass-cli's browser sign-in - and never a password field."""
 

@@ -299,13 +299,32 @@ PlasmoidItem {
             // Whatever the engine said when it failed. Dropping this on the floor is what made
             // a setup that could not run look exactly like one that had worked.
             root.lastError = (root.stateCodes.indexOf(status) !== -1)
-                ? "" : (data["stderr"] || "").trim().split("\n")[0];
+                ? "" : root.engineSaid(status, data["stderr"] || "");
             root.readState();
         }
 
         function exec(command) {
             connectSource(command);
         }
+    }
+
+    // The line of the engine's stderr worth showing. Its own failures are one sentence, but a
+    // Python crash starts "Traceback (most recent call last):" and names the problem on its
+    // LAST line - after a move to a new system, "No module named 'protonpass_tray'" from a
+    // pipx environment built for the old Python, which the first line said nothing about.
+    // 126 is the shell's "found it, cannot run it": an interpreter that is gone.
+    readonly property string reinstallHint: "Reinstalling it usually fixes this: pipx reinstall protonpass-tray"
+
+    function engineSaid(status, stderr) {
+        var lines = stderr.trim().split("\n").filter(function (l) { return l.trim() !== ""; });
+        if (status === 126)
+            return "The protonpass-tray command cannot start. " + reinstallHint;
+        if (lines.length === 0)
+            return "";
+        if (lines[0].indexOf("Traceback (most recent call last)") === 0)
+            return "protonpass-tray crashed: " + lines[lines.length - 1].trim() + ". "
+                   + reinstallHint;
+        return lines[0];
     }
 
     function run(args) {

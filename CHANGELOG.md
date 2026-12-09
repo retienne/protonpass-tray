@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A crashed engine is reported by what broke it. The Plasma widget and the GNOME extension
+  showed the first line of its error output, which for a Python crash is "Traceback (most
+  recent call last):" and names nothing; they now show the last line, where Python names
+  the problem, and how to fix it. Found after a move to a new system, where pipx's
+  environment still pointed at the old Python: "No module named 'protonpass_tray'".
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
