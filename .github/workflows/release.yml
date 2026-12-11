@@ -40,9 +40,10 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.whl
-      # The two store artefacts. Neither store has a usable upload API, so these are built
-      # here and uploaded by hand - the point is that what gets uploaded is exactly what the
-      # tag contains, rather than whatever was in a working copy that day.
+      # The two store artefacts, built here so that what reaches a store is exactly what the
+      # tag contains, rather than whatever was in a working copy that day. The KDE Store has
+      # no upload API, so the .plasmoid is uploaded by hand; the GNOME zip goes up in the
+      # extensions-gnome-org job below.
       - run: just plasmoid-zip gnome-zip
       # A checksum file beside each artefact, because that is what a pinned installer needs:
       # Ansible's get_url, a PKGBUILD's sha256sums, an RPM spec's source. Publishing the
@@ -90,3 +91,33 @@ jobs:
           name: python
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  # Off until the repository variable EGO_PUBLISH is true. Submits the GNOME zip to
+  # extensions.gnome.org, where it waits for a reviewer: nothing goes live from here.
+  # The account's name is the variable EGO_USER and its password the secret EGO_PASSWORD,
+  # both of the environment extensions-gnome-org; give that environment a required reviewer,
+  # as pypi has, so the password is handed out only after an approval. --accept-tos accepts
+  # the site's upload terms for that account on each run.
+  extensions-gnome-org:
+    needs: build
+    if: vars.EGO_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    # The upload command is part of gnome-shell 49 and later, which Ubuntu does not ship.
+    container: registry.fedoraproject.org/fedora:44
+    environment:
+      name: extensions-gnome-org
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist/
+      - run: dnf install -y --setopt=install_weak_deps=False gnome-shell
+      # The password goes in on stdin, never on the command line where ps would show it.
+      - name: Upload
+        env:
+          EGO_USER: ${{ vars.EGO_USER }}
+          EGO_PASSWORD: ${{ secrets.EGO_PASSWORD }}
+        run: |
+          printf '%s' "$EGO_PASSWORD" |
+            gnome-extensions upload --user "$EGO_USER" --password-file=- --accept-tos \
+              dist/*.shell-extension.zip

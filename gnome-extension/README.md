@@ -23,6 +23,8 @@ Read what it is doing with `journalctl -f -o cat /usr/bin/gnome-shell`.
 gnome-extensions pack --force gnome-extension
 ```
 
-and upload the resulting zip at <https://extensions.gnome.org/upload/>. Uploads are reviewed
+and upload the resulting zip at <https://extensions.gnome.org/upload/>, or with
+`gnome-extensions upload` (GNOME 49 and later), which the release workflow runs for a tag.
+Uploads are reviewed
 by a person, and `shell-version` in `metadata.json` must list the GNOME releases it has
 actually been tried on - so a new GNOME means a new upload, not just a new tag.

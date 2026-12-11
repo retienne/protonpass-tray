@@ -180,8 +180,9 @@ The GNOME extension draws a symbolic padlock for now, without the badge.
 
 ## Publishing the two desktop faces
 
-Both stores are manual uploads — neither has a usable API — so a tag builds the artefacts and
-you upload exactly what the tag contains:
+A tag builds both artefacts, so what a store gets is exactly what the tag contains. The KDE
+Store has no upload API and takes the `.plasmoid` by hand; the release workflow submits the
+GNOME zip itself once it is set up (below). To build them locally:
 
 ```bash
 just plasmoid-zip gnome-zip     # also produced by the release workflow
@@ -192,8 +193,12 @@ just plasmoid-zip gnome-zip     # also produced by the release workflow
 Plasma's **Add Widgets → Get New Widgets**, which is the KNewStuff client for that store, and
 in Discover.
 
-**GNOME.** Upload `dist/*.shell-extension.zip` at
-[extensions.gnome.org/upload](https://extensions.gnome.org/upload/). A person reviews it.
+**GNOME.** The release workflow's `extensions-gnome-org` job submits
+`dist/*.shell-extension.zip` with `gnome-extensions upload`, after an approval, once the
+repository variable `EGO_PUBLISH` is `true` and the environment `extensions-gnome-org` holds
+the variable `EGO_USER` and the secret `EGO_PASSWORD`. By hand, upload the same zip at
+[extensions.gnome.org/upload](https://extensions.gnome.org/upload/). Either way a person
+reviews it before it goes live, and screenshots are still changed on the site.
 `shell-version` in `metadata.json` must list the GNOME releases it has actually been tried on,
 so **a new GNOME release means a new upload**, not just a new tag.
 
