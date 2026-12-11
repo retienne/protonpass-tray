@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "protonpass-tray"
-version = "0.3.0"
+version = "0.3.1"
 description = "Unofficial tray icon and unlock prompt for the Proton Pass CLI session lock"
 readme = "README.md"
 license = "MIT"

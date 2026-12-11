@@ -41,6 +41,16 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.1" date="2026-12-11">
+      <description>
+        <p>Even while the screen is locked: a box under "Keep unlocked until I lock it", in every
+          view, lets the session stay open behind the lock screen instead of ending the hold
+          there. It is off unless you tick it, and remembered.</p>
+        <p>When the protonpass-tray command itself fails to start, the Plasma widget and the
+          GNOME extension say what went wrong and how to fix it, instead of the first line of
+          a Python error.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-11-29">
       <description>
         <p>Keep unlocked: an unlocked session stays open until you lock it, your screen locks or
