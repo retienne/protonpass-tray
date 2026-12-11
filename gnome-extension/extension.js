@@ -163,15 +163,19 @@ class Indicator extends PanelMenu.Button {
         this._unlockItem = this._item('Unlock', () => this._unlock());
         this._lockItem = this._item('Lock now', () => this._act(['lock']));
         // The one thing that resets the idle timer on purpose, until the session is locked,
-        // the screen locks or this is chosen again. See hold.py in the engine.
+        // the screen locks (unless chosen below) or this is chosen again. See hold.py.
         this._keepItem = this._item('Keep unlocked until I lock it', () =>
             this._act(this._held() ? ['hold', '--stop'] : ['hold', '--detach']));
         // Off unless chosen: with it on, the session stays open behind the lock screen.
         // Shown while a hold runs, and applies to that hold at once.
         this._throughLockItem = new PopupMenu.PopupSwitchMenuItem(
             'Even while the screen is locked', false);
-        this._throughLockItem.connect('toggled', (_item, on) =>
-            this._act(['hold', '--through-screen-lock', on ? 'on' : 'off']));
+        // _draw sets the switch from the cache, and GNOME 50 emits 'toggled' for that too: only
+        // a state that differs from the cache is the user's, and only that reaches the engine.
+        this._throughLockItem.connect('toggled', (_item, on) => {
+            if (on !== this._holdThroughScreenLock)
+                this._act(['hold', '--through-screen-lock', on ? 'on' : 'off']);
+        });
         this.menu.addMenuItem(this._throughLockItem);
         // The browser does the signing in; no password ever passes through the shell.
         this._signInItem = this._item('Sign in to Proton Pass…', () =>

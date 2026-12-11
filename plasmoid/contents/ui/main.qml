@@ -122,7 +122,9 @@ PlasmoidItem {
                              : "Sign in through your browser to use Proton Pass.";
         case "unlocked":
             if (held)
-                return "Kept open until you lock it or your screen locks";
+                return holdThroughScreenLock
+                    ? "Kept open until you lock it, even while the screen is locked"
+                    : "Kept open until you lock it or your screen locks";
             return expiresIn >= 0 ? "Locks itself in " + spell(expiresIn) + " if unused" : "";
         default: return reason !== "" && !busy ? "pass-cli said: " + reason : "";
         }
@@ -617,8 +619,8 @@ PlasmoidItem {
 
                 // A mode, so a switch: it shows whether the session is held, and turning it
                 // off is the same gesture as turning it on. Resets the idle timer on purpose
-                // until the session is locked or the screen locks - the one exception to
-                // rule (1), see hold.py.
+                // until the session is locked or, unless chosen below, the screen locks - the
+                // one exception to rule (1), see hold.py.
                 PlasmaComponents3.Switch {
                     id: keepSwitch
                     text: "Keep unlocked until I lock it"

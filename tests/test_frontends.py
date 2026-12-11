@@ -333,6 +333,8 @@ class EveryFaceOffersTheHold(unittest.TestCase):
         self.assertIn('parsed["hold_through_screen_lock"]', qml)
         js = self.SOURCES["gnome"].read_text()
         self.assertIn("['hold', '--through-screen-lock',", js)
+        # A redraw sets the switch, and GNOME 50 calls that a toggle: it must not write back.
+        self.assertIn("if (on !== this._holdThroughScreenLock)", js)
         self.assertIn("this._throughLockItem.visible = known && this._held();", js)
         qt = self.SOURCES["qt"].read_text()
         self.assertIn("self.act_through_lock.setVisible(self.state.held())", qt)
