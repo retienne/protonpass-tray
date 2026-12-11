@@ -28,6 +28,8 @@ class Harness(unittest.TestCase):
             "STUB_STATE": str(self.state_file),
             "STUB_LOG": str(self.log),
             "XDG_RUNTIME_DIR": str(self.runtime),
+            # settings.json, which would otherwise be the real one in ~/.config.
+            "XDG_CONFIG_HOME": str(tmp / "config"),
             "PROTONPASS_TRAY_PASS_CLI": str(STUB),
         }
         self._saved = {k: os.environ.get(k) for k in self.env}

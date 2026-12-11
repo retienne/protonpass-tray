@@ -109,8 +109,17 @@ it, by checking it - the same two calls as "Check now" - at half the timeout, fi
 most. It ends by itself when:
 
 - the session is locked, from any face or terminal, or `protonpass-tray hold --stop` is run;
-- your screen locks (logind's `LockedHint`, a local question), or the login session ends;
+- your screen locks (logind's `LockedHint`, a local question), unless you chose otherwise;
+- the login session ends;
 - a check finds the session locked, signed out or without a lock.
+
+While it runs, each face shows a box under it: **Even while the screen is locked**. Ticked, the
+hold goes on behind the lock screen, so a break longer than the desktop's own screen-lock delay
+(five minutes by default on KDE) does not end it. It is off unless you tick it, because the
+session then stays open while nobody is at the keyboard: the lock screen still guards the
+desktop, but programs already running as you can still use Proton Pass. The choice is
+remembered in `~/.config/protonpass-tray/settings.json` and applies to a hold already running;
+from a terminal it is `protonpass-tray hold --through-screen-lock on` (or `off`).
 
 While it runs the faces say "kept open" instead of counting down. If the process dies, the
 faces go back to the countdown from its last check and the lock fires on time.
@@ -129,7 +138,8 @@ call. The countdown is a floor rather than a promise: any `pass-cli` command in 
 resets the server's timer without telling us, so an inferred lock says so.
 
 The one exception is **Keep unlocked**, which resets the timer on purpose: you turn it on, every
-face shows it, and it stops as soon as the session is locked or your screen locks (see
+face shows it, and it stops as soon as the session is locked or, unless you chose otherwise,
+your screen locks (see
 [Keeping it unlocked](#keeping-it-unlocked)).
 
 **The code never touches `argv` or the environment.** It goes to `pass-cli` down a pipe, or

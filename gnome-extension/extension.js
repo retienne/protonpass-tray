@@ -127,6 +127,8 @@ class Indicator extends PanelMenu.Button {
         // While `protonpass-tray hold` runs: until when the session may be shown as kept
         // open. Every round of the hold pushes it forward, so it lapses if the hold dies.
         this._heldUntil = 0;
+        // The remembered choice to hold on through a screen lock (settings.py in the engine).
+        this._holdThroughScreenLock = false;
         // What pass-cli said when a finished check could not tell the state; '' otherwise.
         this._reason = '';
         // While `protonpass-tray login` waits for the browser: see login.py in the engine.
@@ -164,6 +166,13 @@ class Indicator extends PanelMenu.Button {
         // the screen locks or this is chosen again. See hold.py in the engine.
         this._keepItem = this._item('Keep unlocked until I lock it', () =>
             this._act(this._held() ? ['hold', '--stop'] : ['hold', '--detach']));
+        // Off unless chosen: with it on, the session stays open behind the lock screen.
+        // Shown while a hold runs, and applies to that hold at once.
+        this._throughLockItem = new PopupMenu.PopupSwitchMenuItem(
+            'Even while the screen is locked', false);
+        this._throughLockItem.connect('toggled', (_item, on) =>
+            this._act(['hold', '--through-screen-lock', on ? 'on' : 'off']));
+        this.menu.addMenuItem(this._throughLockItem);
         // The browser does the signing in; no password ever passes through the shell.
         this._signInItem = this._item('Sign in to Proton Pass…', () =>
             this._act(['login', '--detach']));
@@ -245,6 +254,7 @@ class Indicator extends PanelMenu.Button {
                 this._idleTimeout = parsed['idle_timeout'] ?? 0;
                 this._since = parsed['since'] ?? 0;
                 this._heldUntil = parsed['held_until'] ?? 0;
+                this._holdThroughScreenLock = parsed['hold_through_screen_lock'] === true;
                 this._reason = parsed['reason'] ?? '';
                 this._signInUrl = parsed['sign_in_url'] ?? '';
                 this._signInUntil = parsed['sign_in_until'] ?? 0;
@@ -315,6 +325,8 @@ class Indicator extends PanelMenu.Button {
         this._keepItem.visible = known && this._lock === 'unlocked';
         this._keepItem.label.text = this._held()
             ? 'Stop keeping unlocked' : 'Keep unlocked until I lock it';
+        this._throughLockItem.visible = known && this._held();
+        this._throughLockItem.setToggleState(this._holdThroughScreenLock);
         this._setupItem.visible = known && this._lock === 'no-lock';
         this._signInItem.visible = known && this._lock === 'no-session';
         this._signInItem.label.text = this._signingIn()

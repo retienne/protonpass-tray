@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
     QSystemTrayIcon,
 )
 
-from . import actions, hold, login, prompt, state
+from . import actions, hold, login, prompt, settings, state
 from .state import Lock
 
 if TYPE_CHECKING:
@@ -192,6 +192,15 @@ def _start_hold() -> actions.Outcome:
     return actions.Outcome(actions.EXIT_OK if code is None else code, st.describe(), state=st)
 
 
+def _hold_through_screen_lock(on: bool):
+    def job() -> actions.Outcome:
+        settings.set_hold_through_screen_lock(on)
+        st = state.load()
+        return actions.Outcome(actions.EXIT_OK, st.describe(), state=st)
+
+    return job
+
+
 def _stop_hold() -> actions.Outcome:
     hold.stop()
     st = state.load()
@@ -225,6 +234,9 @@ class Tray:
         self.act_unlock = QAction("Unlock…", self.menu)
         self.act_lock = QAction("Lock now", self.menu)
         self.act_keep = QAction("Keep unlocked", self.menu)
+        # Off unless chosen: with it on, the session stays open behind the lock screen.
+        self.act_through_lock = QAction("Even while the screen is locked", self.menu)
+        self.act_through_lock.setCheckable(True)
         self.act_check = QAction("Check now", self.menu)
         self.act_sign_in = QAction("Sign in to Proton Pass…", self.menu)
         self.act_sign_in_stop = QAction("Give up signing in", self.menu)
@@ -236,6 +248,9 @@ class Tray:
         self.act_unlock.triggered.connect(self.unlock)
         self.act_lock.triggered.connect(self.lock)
         self.act_keep.triggered.connect(self.keep)
+        self.act_through_lock.triggered.connect(
+            lambda on: self._run(_hold_through_screen_lock(bool(on)))
+        )
         self.act_check.triggered.connect(self.refresh)
         # The browser does the signing in; the password never comes near this process.
         self.act_sign_in.triggered.connect(lambda: self._run(login.detach))
@@ -251,6 +266,7 @@ class Tray:
             self.act_unlock,
             self.act_lock,
             self.act_keep,
+            self.act_through_lock,
             self.act_sign_in,
             self.act_sign_in_stop,
             self.act_check,
@@ -299,6 +315,8 @@ class Tray:
         self.act_keep.setText(
             "Stop keeping unlocked" if self.state.held() else "Keep unlocked until I lock it"
         )
+        self.act_through_lock.setVisible(self.state.held())
+        self.act_through_lock.setChecked(self.state.hold_through_screen_lock)
         self.act_setup.setVisible(status in (Lock.NO_LOCK, Lock.UNKNOWN))
         signing_in = self.state.signing_in()
         self.act_sign_in.setVisible(status is Lock.NO_SESSION)
@@ -318,14 +336,27 @@ class Tray:
             self.act_setup,
             self.act_timeout,
             self.act_remove,
+            self.act_through_lock,
         ):
             action.setEnabled(not self.busy)
 
     def tick(self) -> None:
         """Local only: pick up what the CLI may have written, and age the countdown."""
         fresh = state.load()
-        seen = (fresh.lock, fresh.since, fresh.held_until, fresh.sign_in_url)
-        mine = (self.state.lock, self.state.since, self.state.held_until, self.state.sign_in_url)
+        seen = (
+            fresh.lock,
+            fresh.since,
+            fresh.held_until,
+            fresh.sign_in_url,
+            fresh.hold_through_screen_lock,
+        )
+        mine = (
+            self.state.lock,
+            self.state.since,
+            self.state.held_until,
+            self.state.sign_in_url,
+            self.state.hold_through_screen_lock,
+        )
         if seen != mine:
             self.state = fresh
         elif self.state.status is Lock.UNLOCKED and self.state.expires_in() == 0:

@@ -29,7 +29,7 @@ import sys
 import time
 import traceback
 
-from . import __version__, actions, asking, hold, login, passcli, prompt, state
+from . import __version__, actions, asking, hold, login, passcli, prompt, settings, state
 from .actions import (
     EXIT_LOCKED,
     EXIT_NO_LOCK,
@@ -107,6 +107,7 @@ def _report(st: state.State, as_json: bool) -> None:
                     "held": st.held(),
                     "held_until": st.held_until,
                     "signing_in": st.signing_in(),
+                    "hold_through_screen_lock": st.hold_through_screen_lock,
                     "description": st.describe(),
                 }
             )
@@ -232,6 +233,12 @@ def cmd_remove_lock(args: argparse.Namespace) -> int:
 
 
 def cmd_hold(args: argparse.Namespace) -> int:
+    if args.through_screen_lock is not None:
+        settings.set_hold_through_screen_lock(args.through_screen_lock == "on")
+        _log(f"hold: through a screen lock {args.through_screen_lock}")
+        if not (args.stop or args.detach):
+            _report(state.load(), args.json)
+            return EXIT_OK
     if args.stop:
         stopped = hold.stop()
         if not args.json:
@@ -350,12 +357,19 @@ def build_parser() -> argparse.ArgumentParser:
     keep = add(
         "hold",
         cmd_hold,
-        "keep an unlocked session unlocked until it is locked, the screen locks or you stop it "
+        "keep an unlocked session unlocked until it is locked, the screen locks (unless "
+        "--through-screen-lock on) or you stop it "
         "(this resets the server's idle timer on purpose)",
     )
     how = keep.add_mutually_exclusive_group()
     how.add_argument("--detach", action="store_true", help="run in the background and return")
     how.add_argument("--stop", action="store_true", help="stop keeping it unlocked")
+    keep.add_argument(
+        "--through-screen-lock",
+        choices=("on", "off"),
+        help="remembered: whether a hold goes on while the screen is locked (default off); "
+        "applies to a running hold too, and alone changes only the choice",
+    )
     sign_in = add(
         "login",
         cmd_login,

@@ -55,6 +55,9 @@ class State:
     #: 0600 in a 0700 directory anyway. Like held_until, it lapses by itself.
     sign_in_url: str = ""
     sign_in_until: float = 0.0
+    #: A copy of settings.hold_through_screen_lock, the user's choice, for the faces' checkbox.
+    #: Kept by every record, since a check does not change a choice.
+    hold_through_screen_lock: bool = False
 
     def held(self, now: float | None = None) -> bool:
         if self.status is not Lock.UNLOCKED:
@@ -176,5 +179,6 @@ def record(lock: Lock, *, source: str, idle_timeout: int | None = None, reason: 
             # A check while signing in still finds no session; anything else means it is over.
             sign_in_url=previous.sign_in_url if lock is Lock.NO_SESSION else "",
             sign_in_until=previous.sign_in_until if lock is Lock.NO_SESSION else 0.0,
+            hold_through_screen_lock=previous.hold_through_screen_lock,
         )
     )

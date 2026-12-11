@@ -9,7 +9,9 @@ keyboard wants:
 
   - the session is locked, from any face or any terminal;
   - `hold --stop`;
-  - the desktop's screen locks (logind's LockedHint - a local question, not an API call);
+  - the desktop's screen locks (logind's LockedHint - a local question, not an API call),
+    unless the user chose to hold through it (settings.hold_through_screen_lock, read on
+    every tick, so a change applies to a hold already running);
   - the login session closes, or the runtime directory holding the hold file goes away;
   - a check finds the session locked, signed out or without a lock.
 
@@ -33,7 +35,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from . import background, state
+from . import background, settings, state
 from .state import Lock
 
 #: Never wait longer than this between checks, whatever the timeout.
@@ -206,11 +208,18 @@ def run(
         f"{interval_for(outcome.state.idle_timeout)} s, login session {session or 'none'}"
     )
     reason = ""
+    locked_through = False  # logs once per screen lock that the hold goes on through
     try:
         done = 0
         while True:
             st = outcome.state
-            state.save(replace(st, held_until=held_until(st.since, st.idle_timeout)))
+            state.save(
+                replace(
+                    st,
+                    held_until=held_until(st.since, st.idle_timeout),
+                    hold_through_screen_lock=settings.hold_through_screen_lock(),
+                )
+            )
             done += 1
             if rounds is not None and done >= rounds:
                 reason = "rounds"
@@ -220,9 +229,14 @@ def run(
                 if not _path().exists():
                     reason = "hold file gone"
                     break
-                if screen_locked(session):
+                if not screen_locked(session):
+                    locked_through = False
+                elif not settings.hold_through_screen_lock():
                     reason = "screen locked"
                     break
+                elif not locked_through:
+                    locked_through = True
+                    log("hold: screen locked, held through it as chosen")
                 if session_over(session):
                     reason = "session over"
                     break

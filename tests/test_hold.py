@@ -110,6 +110,36 @@ class TheHold(Harness):
         self.assertEqual(len(self.probes()), 1, "only the check that started it")
         self.assertFalse(self.state.load().held())
 
+    def test_chosen_it_goes_on_through_a_screen_lock_and_says_so_once(self):
+        from protonpass_tray import settings
+
+        settings.set_hold_through_screen_lock(True)
+        lines = []
+        with (
+            mock.patch.object(self.hold, "screen_locked", lambda session: True),
+            mock.patch.object(self.hold, "session_over", lambda session: False),
+        ):
+            outcome = self.hold.run(session="4", rounds=3, log=lines.append)
+        self.assertIn("rounds", outcome.message)
+        self.assertEqual(len(self.probes()), 3)
+        self.assertEqual(sum("held through it" in line for line in lines), 1, lines)
+
+    def test_unchoosing_it_ends_a_hold_that_is_going_on_through_a_lock(self):
+        from protonpass_tray import settings
+
+        settings.set_hold_through_screen_lock(True)
+
+        def change_my_mind(seconds):
+            settings.set_hold_through_screen_lock(False)
+            time.sleep(seconds)
+
+        with (
+            mock.patch.object(self.hold, "screen_locked", lambda session: True),
+            mock.patch.object(self.hold, "session_over", lambda session: False),
+        ):
+            outcome = self.hold.run(session="4", sleep=change_my_mind)
+        self.assertIn("screen locked", outcome.message)
+
     def test_the_login_session_ending_ends_it(self):
         with mock.patch.object(self.hold, "session_over", lambda session: True):
             outcome = self.hold.run(session="4")
@@ -226,6 +256,15 @@ class InTheBackground(Harness):
         self.set_stub(has_lock=True, locked=True, idle_timeout=600)
         self.assertEqual(self.run_cli("hold", "--detach"), 10)
         self.assertIsNone(self.hold.active())
+
+    def test_the_choice_is_remembered_shown_and_asks_nothing(self):
+        self.assertEqual(self.run_cli("hold", "--through-screen-lock", "on", "--json"), 0)
+        self.assertIs(json.loads(self.out)["hold_through_screen_lock"], True)
+        self.assertEqual(self.stub_calls(), [], "a choice is not an API call")
+        self.assertEqual(self.run_cli("status", "--refresh"), 0)
+        self.assertTrue(self.state.load().hold_through_screen_lock, "a check keeps it")
+        self.assertEqual(self.run_cli("hold", "--through-screen-lock", "off"), 0)
+        self.assertFalse(self.state.load().hold_through_screen_lock)
 
     def test_a_second_detach_does_not_start_a_second_hold(self):
         self.run_cli("hold", "--detach")

@@ -56,6 +56,8 @@ PlasmoidItem {
     // While `protonpass-tray hold` runs: until when the session may be shown as kept open.
     // Pushed forward by every round of the hold, so it lapses on its own if the hold dies.
     property double heldUntil: 0
+    // The remembered choice to hold on through a screen lock (settings.py in the engine).
+    property bool holdThroughScreenLock: false
     property string statePath: ""
     property bool engineMissing: false
     property bool busy: false
@@ -401,6 +403,7 @@ PlasmoidItem {
             root.idleTimeout = parsed["idle_timeout"] || 0;
             root.since = parsed["since"] || 0;
             root.heldUntil = parsed["held_until"] || 0;
+            root.holdThroughScreenLock = parsed["hold_through_screen_lock"] === true;
             root.reason = parsed["reason"] || "";
             root.signInUrl = parsed["sign_in_url"] || "";
             root.signInUntil = parsed["sign_in_until"] || 0;
@@ -627,6 +630,22 @@ PlasmoidItem {
                     }
                     Layout.columnSpan: 2
                     Layout.fillWidth: true
+                }
+
+                // Off unless chosen: with it on, the session stays open behind the lock
+                // screen. Shown while a hold runs, and applies to that hold at once.
+                PlasmaComponents3.CheckBox {
+                    visible: root.held
+                    text: "Even while the screen is locked"
+                    checked: root.holdThroughScreenLock
+                    enabled: !root.busy
+                    onToggled: {
+                        root.run("hold --through-screen-lock " + (checked ? "on" : "off"));
+                        checked = Qt.binding(function () { return root.holdThroughScreenLock; });
+                    }
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.gridUnit
                 }
             }
 

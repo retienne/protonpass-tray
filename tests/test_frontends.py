@@ -327,6 +327,16 @@ class EveryFaceOffersTheHold(unittest.TestCase):
         self.assertIn("['hold', '--detach']", js)
         self.assertIn("['hold', '--stop']", js)
 
+    def test_holding_through_a_screen_lock_is_a_choice_shown_while_held(self):
+        qml = self.SOURCES["plasmoid"].read_text()
+        self.assertIn('"hold --through-screen-lock "', qml)
+        self.assertIn('parsed["hold_through_screen_lock"]', qml)
+        js = self.SOURCES["gnome"].read_text()
+        self.assertIn("['hold', '--through-screen-lock',", js)
+        self.assertIn("this._throughLockItem.visible = known && this._held();", js)
+        qt = self.SOURCES["qt"].read_text()
+        self.assertIn("self.act_through_lock.setVisible(self.state.held())", qt)
+
     def test_a_held_session_shows_no_countdown(self):
         # Each face computes its own countdown; each must stand it down while held, or it
         # would infer a lock the hold is there to prevent.

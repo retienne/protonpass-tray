@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Even while the screen is locked**, a box under "Keep unlocked until I lock it" in every
+  face, shown while the session is kept unlocked: ticked, the hold goes on behind the lock
+  screen instead of ending there. A new system's five-minute screen lock ended every hold at
+  the first short break, and the session locked itself a quarter of an hour later. Off unless
+  ticked, remembered in `~/.config/protonpass-tray/settings.json`, applied to a hold already
+  running; `protonpass-tray hold --through-screen-lock on|off` from a terminal.
+
 ### Fixed
 
 - A crashed engine is reported by what broke it. The Plasma widget and the GNOME extension
