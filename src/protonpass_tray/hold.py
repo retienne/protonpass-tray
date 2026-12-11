@@ -281,7 +281,9 @@ def detach(*, wait: float = 10.0) -> int | None:
 
     Returns None when the hold is running, else an exit code saying why not. The state is
     established here first, so a locked session is refused with its own code before anything
-    is started: a unit's exit status is not something to wait on.
+    is started: a unit's exit status is not something to wait on. "Running" means the cache
+    says "kept open" too, not only that the hold file exists: the hold writes that file
+    first, and a status read in between still counted down (CI, Python 3.13, 2026-12-11).
     """
     from . import actions
 
@@ -301,7 +303,7 @@ def detach(*, wait: float = 10.0) -> int | None:
     direct = command[0] != "systemd-run"
     deadline = time.monotonic() + wait
     while time.monotonic() < deadline:
-        if active() is not None:
+        if active() is not None and state.load().held():
             return None
         # systemd-run itself exits as soon as the unit is started; only a direct child's
         # exit means the hold is over.

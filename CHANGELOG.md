@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `hold --detach` returns once the cache says "kept open", not as soon as the hold has
+  started: a status read in that moment still showed the countdown.
+
 ## [0.3.1] - 2026-12-11
 
 ### Added
