@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 
 - `hold --detach` returns once the cache says "kept open", not as soon as the hold has
   started: a status read in that moment still showed the countdown.
+- A pass-cli call that hangs no longer ends a hold. A check that gets no answer within
+  30 s is tried again every 15 s until the lock would have fired anyway; before, one hung
+  `pass-cli info` ended the hold, and the session locked a few minutes later. "Check now"
+  says "pass-cli did not answer in time" instead of failing with a traceback.
 
 ## [0.3.1] - 2026-12-11
 

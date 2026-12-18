@@ -250,6 +250,15 @@ class WhatAFailureSays(Harness):
         )
         self.assertIs(self.passcli._classify(1, prompt_only, ["session", "lock"]), Verdict.UNKNOWN)
 
+    def test_a_call_that_hangs_is_a_timeout_not_an_exception(self):
+        """A hung `info` used to raise out of every caller, and the hold died on it."""
+        self.set_stub(has_lock=True, locked=False, idle_timeout=600)
+        with unittest.mock.patch.dict("os.environ", {"STUB_HANG": "1"}):
+            self.assertIs(self.passcli.info(timeout=1).verdict, Verdict.TIMEOUT)
+            result = self.passcli.run(["vault", "list"], timeout=1)
+        self.assertIs(result.verdict, Verdict.TIMEOUT)
+        self.assertEqual(result.message, self.passcli.NO_ANSWER)
+
     def test_a_timeout_is_not_retried(self):
         """A pty that timed out means nobody answered the prompt. Running the whole exchange
         again down a channel pass-cli ignores only spends the timeout twice - a minute of a

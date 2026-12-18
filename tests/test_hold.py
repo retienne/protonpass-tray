@@ -155,6 +155,50 @@ class TheHold(Harness):
         self.assertEqual(self.state.load().status, self.state.Lock.LOCKED)
         self.assertIsNone(self.hold.active())
 
+    def test_a_check_that_hangs_is_tried_again_and_the_hold_goes_on(self):
+        from protonpass_tray import passcli
+
+        real = passcli.info
+        calls = []
+
+        def hang_once(**kwargs):
+            calls.append(1)
+            if len(calls) == 2:  # the first round after the one that started it
+                return passcli.Info(passcli.Verdict.TIMEOUT, None, 0, "")
+            return real(**kwargs)
+
+        lines = []
+        with (
+            mock.patch.object(passcli, "info", hang_once),
+            mock.patch.object(self.hold, "RETRY", 0.2),
+        ):
+            outcome = self.hold.run(session="", rounds=4, log=lines.append)
+        self.assertIn("rounds", outcome.message)
+        self.assertEqual(sum("no answer" in line for line in lines), 1, lines)
+        self.assertEqual(sum("answer again" in line for line in lines), 1, lines)
+
+    def test_checks_that_never_answer_end_it_once_the_lock_would_have_fired(self):
+        from protonpass_tray import passcli
+
+        self.set_stub(has_lock=True, locked=False, idle_timeout=1)
+        real = passcli.info
+        calls = []
+
+        def hang_after_the_first(**kwargs):
+            calls.append(1)
+            if len(calls) > 1:
+                return passcli.Info(passcli.Verdict.TIMEOUT, None, 0, "")
+            return real(**kwargs)
+
+        with (
+            mock.patch.object(passcli, "info", hang_after_the_first),
+            mock.patch.object(self.hold, "RETRY", 0.2),
+        ):
+            outcome = self.hold.run(session="")
+        self.assertIn("pass-cli not answering", outcome.message)
+        self.assertIsNone(self.hold.active())
+        self.assertEqual(self.state.load().status, self.state.Lock.UNKNOWN)
+
     def test_no_logind_is_not_an_ended_session(self):
         with mock.patch.object(self.hold.subprocess, "run", side_effect=FileNotFoundError):
             self.assertFalse(self.hold.session_over("4"))

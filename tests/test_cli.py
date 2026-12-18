@@ -37,6 +37,19 @@ class StatusIsFree(Harness):
         self.assertEqual(self.run_cli("status", "--refresh"), cli.EXIT_OK)
         self.assertEqual(self.state.load().idle_timeout, 600)
 
+    def test_a_refresh_that_gets_no_answer_says_so_and_asks_once(self):
+        from protonpass_tray import passcli
+
+        self.set_stub(has_lock=True, locked=False, idle_timeout=600)
+        silent = passcli.Info(passcli.Verdict.TIMEOUT, None, 0, "")
+        with unittest.mock.patch.object(passcli, "info", return_value=silent):
+            code = self.run_cli("status", "--refresh")
+        self.assertEqual(code, cli.EXIT_UNRECOGNISED)
+        self.assertIs(self.state.load().status, Lock.UNKNOWN)
+        self.assertIn("did not answer", self.state.load().reason)
+        self.assertNotIn("vault list", self.stub_calls(), "one silence, not two")
+        self.assertNotIn("Traceback", self.err)
+
     def test_refresh_probes_even_when_info_says_there_is_no_lock(self):
         """This asserted the opposite until 2026-11-11 - that the probe was skipped as an
         optimisation - and so held the bug in place: a session can answer `info` with "has

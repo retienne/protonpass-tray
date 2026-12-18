@@ -13,7 +13,11 @@ keyboard wants:
     unless the user chose to hold through it (settings.hold_through_screen_lock, read on
     every tick, so a change applies to a hold already running);
   - the login session closes, or the runtime directory holding the hold file goes away;
-  - a check finds the session locked, signed out or without a lock.
+  - a check finds the session locked, signed out or without a lock;
+  - checks get no usable answer until the lock would have fired anyway. A check that hangs
+    or says nothing readable is tried again every RETRY seconds instead, because ending on
+    it locks the session a few minutes later: on 2026-12-18 one hung `pass-cli info` ended
+    three holds in six hours.
 
 Each round is `actions.refresh()` - the same two calls as "Check now" - so a timeout changed
 while held is picked up, and the interval is half the timeout, at most five minutes.
@@ -44,6 +48,8 @@ MAX_INTERVAL = 300
 MIN_INTERVAL = 10
 #: How often the local conditions - screen lock, stop request, session - are looked at.
 TICK = 5
+#: How soon a check that got no usable answer is tried again.
+RETRY = 15
 
 
 def _path() -> Path:
@@ -209,22 +215,26 @@ def run(
     )
     reason = ""
     locked_through = False  # logs once per screen lock that the hold goes on through
+    good = outcome.state  # the last check that found the session unlocked
+    failing = False  # the checks since `good` got no usable answer
     try:
         done = 0
         while True:
-            st = outcome.state
-            state.save(
-                replace(
-                    st,
-                    held_until=held_until(st.since, st.idle_timeout),
-                    hold_through_screen_lock=settings.hold_through_screen_lock(),
+            # Only a check that found it unlocked pushes "kept open" forward. While checks
+            # fail, the cache shows the failure and the deadline of the last good one stands.
+            if not failing:
+                state.save(
+                    replace(
+                        good,
+                        held_until=held_until(good.since, good.idle_timeout),
+                        hold_through_screen_lock=settings.hold_through_screen_lock(),
+                    )
                 )
-            )
             done += 1
             if rounds is not None and done >= rounds:
                 reason = "rounds"
                 break
-            next_round = time.monotonic() + interval_for(st.idle_timeout)
+            next_round = time.monotonic() + (RETRY if failing else interval_for(good.idle_timeout))
             while time.monotonic() < next_round:
                 if not _path().exists():
                     reason = "hold file gone"
@@ -244,9 +254,22 @@ def run(
             if reason:
                 break
             outcome = actions.refresh()
-            if outcome.state is None or outcome.state.status is not Lock.UNLOCKED:
+            st = outcome.state
+            if st is not None and st.status is Lock.UNKNOWN:
+                if time.time() >= good.since + good.idle_timeout:
+                    reason = "pass-cli not answering"
+                    break
+                if not failing:
+                    failing = True
+                    log(f"hold: no answer from a check ({st.reason}), trying again every {RETRY} s")
+                continue
+            if st is None or st.status is not Lock.UNLOCKED:
                 reason = "no longer unlocked"
                 break
+            if failing:
+                failing = False
+                log("hold: checks answer again")
+            good = st
     except (_Stopped, KeyboardInterrupt):
         reason = "stopped"
     finally:

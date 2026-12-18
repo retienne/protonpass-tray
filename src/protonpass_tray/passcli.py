@@ -186,17 +186,29 @@ def _first_line(output: str) -> str:
     return ""
 
 
+#: What a call that never answered says, from run(), feed_code() and info() alike.
+NO_ANSWER = "pass-cli did not answer in time"
+
+
 def run(args: list[str], *, timeout: int = DEFAULT_TIMEOUT) -> Result:
-    """Run pass-cli with no stdin at all. Never used for anything that wants a code."""
+    """Run pass-cli with no stdin at all. Never used for anything that wants a code.
+
+    A call that does not finish within `timeout` is killed and comes back as TIMEOUT, not as
+    an exception: on 2026-12-18 `info` hung three times in six hours, and each time the
+    exception ended a hold that was meant to keep the session open.
+    """
     if not available():
         raise NotInstalled(f"{binary()} is not on PATH")
-    proc = subprocess.run(  # noqa: S603 - fixed program, caller-controlled argv, no shell
-        [binary(), *args],
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed program, caller-controlled argv, no shell
+            [binary(), *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return Result(Verdict.TIMEOUT, 124, NO_ANSWER)
     combined = f"{proc.stdout}\n{proc.stderr}"
     return Result(
         _classify(proc.returncode, combined, args), proc.returncode, _first_line(combined)
@@ -237,7 +249,7 @@ def _feed_stdin(args: list[str], code: str, *, timeout: int) -> Result:
     except subprocess.TimeoutExpired:
         # Not a crash. A pass-cli reading /dev/tty ignores this pipe and waits for a person,
         # and a traceback arriving in a tray icon's error line helps nobody.
-        return Result(Verdict.TIMEOUT, 124, "pass-cli did not answer in time")
+        return Result(Verdict.TIMEOUT, 124, NO_ANSWER)
     combined = _scrub(f"{proc.stdout}\n{proc.stderr}", code)
     return Result(
         _classify(proc.returncode, combined, args), proc.returncode, _first_line(combined)
@@ -349,7 +361,7 @@ def _feed_pty(args: list[str], code: str, *, timeout: int) -> Result:
         _, status = os.waitpid(pid, 0)
 
     if timed_out:
-        return Result(Verdict.TIMEOUT, 124, "pass-cli did not answer in time")
+        return Result(Verdict.TIMEOUT, 124, NO_ANSWER)
 
     rc = os.waitstatus_to_exitcode(status)
     combined = _scrub(b"".join(chunks).decode(errors="replace"), code)
@@ -426,15 +438,19 @@ _LOG_PREFIX_RE = re.compile(
 
 
 def info(*, timeout: int = DEFAULT_TIMEOUT) -> Info:
+    """`pass-cli info`, parsed. A call that hangs past `timeout` is TIMEOUT, as in run()."""
     if not available():
         raise NotInstalled(f"{binary()} is not on PATH")
-    proc = subprocess.run(  # noqa: S603
-        [binary(), "info"],
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        proc = subprocess.run(  # noqa: S603
+            [binary(), "info"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return Info(Verdict.TIMEOUT, None, 0, "")
     combined = f"{proc.stdout}\n{proc.stderr}"
     verdict = _classify(proc.returncode, combined, ["info"])
     has_lock: bool | None = None

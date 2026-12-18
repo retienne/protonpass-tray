@@ -72,6 +72,11 @@ def refresh() -> Outcome:
     A reading that contradicts the behaviour loses to the behaviour.
     """
     details = passcli.info()
+    if details.verdict is Verdict.TIMEOUT:
+        # Nothing was learnt, and asking `vault list` too would spend a second timeout on
+        # the same silence. UNKNOWN says so, and a hold takes it as "try again shortly".
+        st = state.record(Lock.UNKNOWN, source="pass-cli info", reason=passcli.NO_ANSWER)
+        return Outcome(exit_code_for(st.status), st.describe(), state=st)
     if details.verdict is Verdict.NO_SESSION:
         st = state.record(Lock.NO_SESSION, source="pass-cli info", idle_timeout=0)
         return Outcome(EXIT_NO_SESSION, st.describe(), state=st)
