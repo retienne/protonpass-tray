@@ -41,6 +41,14 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.2" date="2026-12-18">
+      <description>
+        <p>Keep unlocked no longer ends when pass-cli is slow to answer. A check that gets no
+          answer is tried again every 15 seconds until the lock would have fired anyway,
+          instead of ending the hold and letting the session lock a few minutes later.</p>
+        <p>"Check now" says that pass-cli did not answer in time instead of failing.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-11">
       <description>
         <p>Even while the screen is locked: a box under "Keep unlocked until I lock it", in every
